@@ -7,6 +7,8 @@ import type { AiDifficulty, CharacterId, CombatEvent, GameMode } from './engine/
 import { InputController } from './input/InputController.ts';
 import { SceneManager } from './render/SceneManager.ts';
 import { HudView } from './ui/HudView.ts';
+import { FaceStudioModal } from './ui/FaceStudioModal.ts';
+import type { FighterAppearance } from './engine/types.ts';
 import { MenuController } from './ui/MenuController.ts';
 import { TrainingOverlay } from './ui/TrainingOverlay.ts';
 
@@ -44,10 +46,22 @@ function bootstrap(): void {
   });
 
   const menus = new MenuController(audio, {
-    onSelectPreviewChars: (p1, p2) => {
+    onOpenFaceStudio: () => faceStudio.open(),
+    onSelectPreviewChars: (p1, p2, a1, a2) => {
       engine.initMatch(p1, p2, activeMode);
+      sceneManager.setAppearances(a1, a2);
+      hud.setAppearances(a1, a2);
     },
-    onStartMatch: (p1: CharacterId, p2: CharacterId, mode: GameMode, diff: AiDifficulty) => {
+    onStartMatch: (
+      p1: CharacterId,
+      p2: CharacterId,
+      mode: GameMode,
+      diff: AiDifficulty,
+      a1: FighterAppearance | null,
+      a2: FighterAppearance | null
+    ) => {
+      sceneManager.setAppearances(a1, a2);
+      hud.setAppearances(a1, a2);
       activeMode = mode;
       ai.setDifficulty(diff);
       ai.reset(Date.now() & 0xffff);
@@ -94,6 +108,14 @@ function bootstrap(): void {
     }
   });
 
+  const faceStudio = new FaceStudioModal({
+    onApply: (player, profile) => {
+      menus.applyCustom(player, profile);
+      menus.showScreen('CHAR_SELECT');
+    },
+    onRosterChanged: () => menus.refreshRoster()
+  });
+
   const togglePause = () => {
     if (inMenu) return;
     paused = !paused;
@@ -123,7 +145,7 @@ function bootstrap(): void {
     }
   );
 
-  uiRoot.append(hud.root, trainingUi.root, menus.root);
+  uiRoot.append(hud.root, trainingUi.root, menus.root, faceStudio.root);
   menus.showScreen('MAIN_MENU');
 
   let lastTime = performance.now();

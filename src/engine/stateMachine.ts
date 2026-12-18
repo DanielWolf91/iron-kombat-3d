@@ -230,7 +230,11 @@ export function stepFighterState(
     fighter.stateFrame++;
 
     // Lunging forward momentum during specific startups
-    if (move.id === 'lunging_elbow' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 5) {
+    if (move.id === 'overtime_lariat' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 6) {
+      fighter.vx = fighter.facing * 0.085;
+    } else if (move.id === 'corporate_slam' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 5) {
+      fighter.vx = fighter.facing * 0.1;
+    } else if (move.id === 'lunging_elbow' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 5) {
       fighter.vx = fighter.facing * 0.095;
     } else if (move.id === 'ex_demon_fist' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 4) {
       fighter.vx = fighter.facing * 0.11;

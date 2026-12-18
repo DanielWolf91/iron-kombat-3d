@@ -1,12 +1,14 @@
 import {
   Color3,
   Color4,
+  DynamicTexture,
+  Mesh,
   MeshBuilder,
   ParticleSystem,
   StandardMaterial,
   Vector3
 } from '@babylonjs/core';
-import type { DynamicTexture, Mesh, Scene } from '@babylonjs/core';
+import type { Scene } from '@babylonjs/core';
 import type { CombatEvent, ProjectileSnapshot } from '../engine/types.ts';
 import { createRadialParticleTexture } from './ArenaBuilder.ts';
 
@@ -15,7 +17,58 @@ interface TimedBurst {
   ttlSeconds: number;
 }
 
+interface Popup {
+  mesh: Mesh;
+  ttl: number;
+  max: number;
+  base: number;
+}
+
+function makeStarTexture(scene: Scene, kind: 'star' | 'hex', c1: string, c2: string): DynamicTexture {
+  const S = 256;
+  const tex = new DynamicTexture(`popup_${kind}_${c1}`, { width: S, height: S }, scene, true);
+  const g = tex.getContext() as CanvasRenderingContext2D;
+  g.clearRect(0, 0, S, S);
+  g.lineJoin = 'round';
+  if (kind === 'star') {
+    const pts = 12;
+    const poly = (r1: number, r2: number) => {
+      g.beginPath();
+      for (let i = 0; i < pts * 2; i++) {
+        const a = (i / (pts * 2)) * Math.PI * 2;
+        const r = i % 2 === 0 ? r1 : r2;
+        g.lineTo(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r);
+      }
+      g.closePath();
+    };
+    poly(122, 44); g.fillStyle = '#08090d'; g.fill();
+    poly(112, 48); g.fillStyle = c2; g.fill();
+    poly(72, 36); g.fillStyle = c1; g.fill();
+    g.beginPath(); g.arc(S / 2, S / 2, 20, 0, Math.PI * 2); g.fillStyle = '#ffffff'; g.fill();
+  } else {
+    const hex = (r: number) => {
+      g.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + Math.PI / 6;
+        g.lineTo(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r);
+      }
+      g.closePath();
+    };
+    hex(116); g.lineWidth = 26; g.strokeStyle = '#08090d'; g.stroke();
+    hex(116); g.lineWidth = 14; g.strokeStyle = c1; g.stroke();
+    hex(84); g.lineWidth = 6; g.strokeStyle = c2; g.stroke();
+  }
+  tex.hasAlpha = true;
+  tex.update();
+  return tex;
+}
+
 export class VfxManager {
+  private popups: Popup[] = [];
+  private starMat: StandardMaterial;
+  private starHeavyMat: StandardMaterial;
+  private hexMat: StandardMaterial;
+
   private scene: Scene;
   private tex: DynamicTexture;
   private activeBursts: TimedBurst[] = [];
@@ -24,6 +77,18 @@ export class VfxManager {
   constructor(scene: Scene) {
     this.scene = scene;
     this.tex = createRadialParticleTexture(scene, 'vfxSparkTex');
+    const mk = (name: string, t: DynamicTexture) => {
+      const m = new StandardMaterial(name, scene);
+      m.diffuseTexture = t;
+      m.emissiveTexture = t;
+      m.opacityTexture = t;
+      m.disableLighting = true;
+      m.backFaceCulling = false;
+      return m;
+    };
+    this.starMat = mk('starMat', makeStarTexture(scene, 'star', '#fff27a', '#ff9a1f'));
+    this.starHeavyMat = mk('starHeavyMat', makeStarTexture(scene, 'star', '#ffffff', '#ff3b30'));
+    this.hexMat = mk('hexMat', makeStarTexture(scene, 'hex', '#7dd3fc', '#ffffff'));
   }
 
   private spawnBurst(opts: {
@@ -61,8 +126,24 @@ export class VfxManager {
     this.activeBursts.push({ ps, ttlSeconds: opts.life + 0.25 });
   }
 
+  private popup(pos: Vector3, mat: StandardMaterial, size: number, life: number): void {
+    const mesh = MeshBuilder.CreatePlane('popup', { size: 1 }, this.scene);
+    mesh.material = mat;
+    mesh.position.copyFrom(pos);
+    mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    mesh.renderingGroupId = 1;
+    mesh.isPickable = false;
+    mesh.rotation.z = Math.random() * Math.PI;
+    mesh.scaling.setAll(size * 0.3);
+    this.popups.push({ mesh, ttl: life, max: life, base: size });
+  }
+
   handleEvents(events: CombatEvent[]): void {
     for (const ev of events) {
+      if (ev.type === 'HIT') this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), ev.heavy ? this.starHeavyMat : this.starMat, ev.heavy ? 1.5 : 0.95, 0.2);
+      else if (ev.type === 'COUNTER_HIT') this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.starHeavyMat, 1.9, 0.26);
+      else if (ev.type === 'FINISHER_IMPACT') this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.starHeavyMat, 3.0, 0.45);
+      else if (ev.type === 'BLOCK' || ev.type === 'THROW_TECH') this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.hexMat, 1.3, 0.24);
       if (ev.type === 'HIT') {
         const scale = ev.heavy ? 1.45 : 1.0;
         this.spawnBurst({
@@ -153,6 +234,19 @@ export class VfxManager {
   }
 
   update(dt: number, projectiles: ProjectileSnapshot[], frozenByHitstop: boolean): void {
+    // Anime starbursts / hex shields: frozen during hitstop, pop-in then shrink out
+    for (let i = this.popups.length - 1; i >= 0; i--) {
+      const p = this.popups[i];
+      if (!frozenByHitstop) p.ttl -= dt;
+      const t = Math.max(0, p.ttl / p.max);
+      const k = t > 0.6 ? 0.3 + (1 - t) / 0.4 * 0.7 * 0.9 + 0.3 * (1 - t) : t / 0.6;
+      p.mesh.scaling.setAll(p.base * Math.max(0.05, k));
+      if (p.ttl <= 0) {
+        p.mesh.dispose();
+        this.popups.splice(i, 1);
+      }
+    }
+
     // Freeze active particles during hitstop/superFreeze for exact frame lock!
     const speed = frozenByHitstop ? 0 : 0.016;
     for (let i = this.activeBursts.length - 1; i >= 0; i--) {

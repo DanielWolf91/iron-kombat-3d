@@ -1,3 +1,5 @@
+import type { FighterAppearance } from '../engine/types.ts';
+import { createDefaultAnimePortrait } from '../render/FaceFilter.ts';
 import { getCharacterDef } from '../data/characters/index.ts';
 import { MAX_HP, ROUNDS_TO_WIN } from '../engine/constants.ts';
 import type { CombatEvent, GameMode, MatchSnapshot } from '../engine/types.ts';
@@ -38,6 +40,12 @@ export class HudView {
 
   private p1Callout: CalloutState | null = null;
   private p2Callout: CalloutState | null = null;
+  private p1PortraitEl!: HTMLImageElement;
+  private p2PortraitEl!: HTMLImageElement;
+  private flashEl!: HTMLElement;
+  private speedEl!: HTMLElement;
+  private appearances: [FighterAppearance | null, FighterAppearance | null] = [null, null];
+  private portraitKeys: [string, string] = ['', ''];
   private bannerText = '';
   private bannerClass = 'center-banner hidden';
   private bannerTtlMs = 0;
@@ -51,6 +59,7 @@ export class HudView {
       <div class="hud-top">
         <div class="fighter-hud p1">
           <div class="hud-name-row">
+            <img class="hud-portrait" id="hud-p1-portrait" alt="Portret gracza 1" width="46" height="46" />
             <span class="fighter-name" id="hud-p1-name">KAZE</span>
             <span class="fighter-tag" id="hud-p1-arch">P1</span>
           </div>
@@ -70,6 +79,7 @@ export class HudView {
 
         <div class="fighter-hud p2">
           <div class="hud-name-row">
+            <img class="hud-portrait" id="hud-p2-portrait" alt="Portret gracza 2" width="46" height="46" />
             <span class="fighter-name" id="hud-p2-name">VEX</span>
             <span class="fighter-tag" id="hud-p2-arch">P2</span>
           </div>
@@ -94,6 +104,8 @@ export class HudView {
       </div>
 
       <div class="center-banner hidden" id="hud-center-banner"></div>
+      <div class="impact-flash-overlay" id="hud-impact-flash"></div>
+      <div class="speed-lines-overlay" id="hud-speed-lines"></div>
 
       <div class="hud-bottom">
         <div class="meter-block p1">
@@ -126,6 +138,10 @@ export class HudView {
       </div>
     `;
 
+    this.p1PortraitEl = this.root.querySelector('#hud-p1-portrait')!;
+    this.p2PortraitEl = this.root.querySelector('#hud-p2-portrait')!;
+    this.flashEl = this.root.querySelector('#hud-impact-flash')!;
+    this.speedEl = this.root.querySelector('#hud-speed-lines')!;
     this.p1NameEl = this.root.querySelector('#hud-p1-name')!;
     this.p2NameEl = this.root.querySelector('#hud-p2-name')!;
     this.p1ArchEl = this.root.querySelector('#hud-p1-arch')!;
@@ -175,7 +191,11 @@ export class HudView {
         case 'FIGHT':
           this.showBanner('FIGHT!', false, 700);
           break;
+        case 'HIT':
+          this.pulse(ev.defenderId === 1 ? this.p1PortraitEl : this.p2PortraitEl, 'hit');
+          break;
         case 'COUNTER_HIT':
+          this.pulse(this.flashEl, 'on');
           this.setCallout(ev.attackerId, 'COUNTER HIT', true);
           break;
         case 'PUNISH':
@@ -187,13 +207,19 @@ export class HudView {
         case 'FIRST_ATTACK':
           this.setCallout(ev.attackerId, 'FIRST ATTACK', false);
           break;
+        case 'FINISHER_IMPACT':
+          this.pulse(this.flashEl, 'on');
+          break;
         case 'WALL_SPLAT':
+          this.pulse(this.flashEl, 'on');
           this.setCallout(ev.defenderId === 1 ? 2 : 1, 'WALL SPLAT!', true);
           break;
         case 'THROW_TECH':
           this.setCallout(1, 'THROW TECH', false);
           break;
         case 'SUPER_FREEZE':
+          this.pulse(this.speedEl, 'on');
+          this.pulse(this.flashEl, 'on');
           this.showBanner(ev.moveName, false, 900);
           break;
         case 'FINISHER_PROMPT':
@@ -217,6 +243,17 @@ export class HudView {
     this.bannerClass = finisher ? 'center-banner finisher' : 'center-banner';
   }
 
+  setAppearances(a1: FighterAppearance | null, a2: FighterAppearance | null): void {
+    this.appearances = [a1, a2];
+    this.portraitKeys = ['', ''];
+  }
+
+  private pulse(el: HTMLElement, cls: string): void {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+
   private setCallout(playerId: 1 | 2, text: string, isCounter: boolean): void {
     const callout: CalloutState = { text, isCounter, ttlMs: 1100 };
     if (playerId === 1) this.p1Callout = callout;
@@ -227,8 +264,19 @@ export class HudView {
     const c1 = getCharacterDef(snapshot.p1.characterId);
     const c2 = getCharacterDef(snapshot.p2.characterId);
 
-    this.p1NameEl.textContent = c1.name;
-    this.p2NameEl.textContent = c2.name;
+    const [a1, a2] = this.appearances;
+    this.p1NameEl.textContent = a1?.displayName ?? c1.name;
+    this.p2NameEl.textContent = a2?.displayName ?? c2.name;
+    const k1 = `${snapshot.p1.characterId}|${a1?.faceDataUrl?.length ?? 0}`;
+    const k2 = `${snapshot.p2.characterId}|${a2?.faceDataUrl?.length ?? 0}`;
+    if (k1 !== this.portraitKeys[0]) {
+      this.portraitKeys[0] = k1;
+      this.p1PortraitEl.src = a1?.faceDataUrl ?? createDefaultAnimePortrait(snapshot.p1.characterId);
+    }
+    if (k2 !== this.portraitKeys[1]) {
+      this.portraitKeys[1] = k2;
+      this.p2PortraitEl.src = a2?.faceDataUrl ?? createDefaultAnimePortrait(snapshot.p2.characterId);
+    }
     this.p1ArchEl.textContent = 'P1';
     this.p2ArchEl.textContent = mode === 'VS_AI' ? 'CPU' : mode === 'TRAINING' ? 'DUMMY' : 'P2';
 

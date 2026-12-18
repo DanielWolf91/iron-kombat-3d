@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MARCUS } from '../src/data/characters/marcus.ts';
 import { FightingAI, getReactionDelayFrames } from '../src/engine/ai.ts';
 import { MatchEngine } from '../src/engine/combat.ts';
 import { ARENA_HALF_WIDTH, MAX_HP, MAX_JUGGLE_HITS } from '../src/engine/constants.ts';
@@ -268,5 +269,38 @@ describe('IRON KOMBAT 3D — Deterministic 60 FPS Combat Engine', () => {
       const out = ai.computeInput(eng.getSnapshot());
       expect(out).toEqual(createEmptyInput());
     }
+  });
+
+  it('supports MARCUS Overtime Lariat armor/wallSplat and 19-dmg HR Powerbomb throw', () => {
+    expect(MARCUS.moves.overtime_lariat.armorFrames).toEqual([6, 14]);
+    expect(MARCUS.moves.overtime_lariat.wallSplat).toBe(true);
+
+    const eng = new MatchEngine({
+      mode: 'TRAINING',
+      p1Character: 'marcus',
+      training: { autoHeal: false }
+    });
+    // Corner P2 against the right boundary and land F+2 (overtime_lariat)
+    stepN(eng, 240, { ...createEmptyInput(), right: true }, createEmptyInput());
+    const lariatEvents = stepN(
+      eng,
+      30,
+      (f) => ({ ...createEmptyInput(), right: true, p2: f === 0 }),
+      createEmptyInput()
+    );
+    expect(lariatEvents.some((e) => e.type === 'HIT' && e.moveId === 'overtime_lariat')).toBe(true);
+    expect(lariatEvents.some((e) => e.type === 'WALL_SPLAT')).toBe(true);
+
+    // Reset positions, close in, and land HR Powerbomb throw (19 dmg)
+    eng.resetTrainingPositions();
+    walkClose(eng, 0.9);
+    const throwEvents = stepN(
+      eng,
+      30,
+      (f) => ({ ...createEmptyInput(), throwBtn: f === 0 }),
+      createEmptyInput()
+    );
+    expect(throwEvents.some((e) => e.type === 'HIT' && e.moveId === 'shoulder_throw')).toBe(true);
+    expect(eng.getSnapshot().p2.hp).toBe(MAX_HP - 19);
   });
 });

@@ -283,6 +283,7 @@ export class InputTracker {
         frame.consumed.p2 = true;
         if (frame.downHeld) return 'df2_launcher';
         if (frame.relDir === 'F' || frame.relDir === 'UF') {
+          if (charDef.moves.overtime_lariat) return 'overtime_lariat';
           if (charDef.moves.lunging_elbow) return 'lunging_elbow';
           if (charDef.moves.reaper_overhead) return 'reaper_overhead';
         }
@@ -298,6 +299,7 @@ export class InputTracker {
       if (frame.pressed.k2 && !frame.consumed.k2) {
         frame.consumed.k2 = true;
         if (frame.relDir === 'F' || frame.relDir === 'UF') {
+          if (charDef.moves.corporate_slam) return 'corporate_slam';
           if (charDef.moves.rising_dragon) return 'rising_dragon';
           if (charDef.moves.phantom_teleport) return 'phantom_teleport';
         }

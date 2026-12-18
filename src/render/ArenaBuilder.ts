@@ -12,6 +12,24 @@ import {
 } from '@babylonjs/core';
 import type { AbstractMesh, Scene } from '@babylonjs/core';
 import { CRIMSON_SANCTUM } from '../data/arenas/crimsonSanctum.ts';
+import { applyInkOutline, createToonMaterial } from './ToonMaterial.ts';
+
+function createMoonTexture(scene: Scene): DynamicTexture {
+  const tex = new DynamicTexture('moonTex', { width: 256, height: 256 }, scene, true);
+  const ctx = tex.getContext();
+  ctx.fillStyle = '#d42a3a';
+  ctx.fillRect(0, 0, 256, 256);
+  const craters: [number, number, number][] = [[90, 80, 34], [170, 120, 26], [110, 170, 22], [60, 150, 14], [190, 60, 14], [150, 200, 16]];
+  for (const [x, y, r] of craters) {
+    ctx.fillStyle = '#9c1624';
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ff6b6b';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x - 2, y - 2, r, Math.PI * 0.9, Math.PI * 1.7); ctx.stroke();
+  }
+  tex.update();
+  return tex;
+}
 
 export function createRadialParticleTexture(scene: Scene, name = 'sparkTex'): DynamicTexture {
   const tex = new DynamicTexture(name, { width: 64, height: 64 }, scene, false);
@@ -50,6 +68,22 @@ function createStoneFloorTexture(scene: Scene): DynamicTexture {
       ctx.lineWidth = 2;
       ctx.strokeRect(x + 1, y + 1, tileW - 2, tileH - 2);
     }
+  }
+
+  // Ink-drawn cracks (manga style)
+  ctx.strokeStyle = 'rgba(5, 5, 8, 0.9)';
+  ctx.lineWidth = 3;
+  const cracks: [number, number][][] = [
+    [[40, 60], [70, 90], [64, 130], [100, 150]],
+    [[430, 40], [400, 90], [420, 140], [380, 190]],
+    [[60, 420], [110, 400], [130, 440], [180, 450]],
+    [[440, 380], [410, 420], [450, 460]]
+  ];
+  for (const c of cracks) {
+    ctx.beginPath();
+    ctx.moveTo(c[0][0], c[0][1]);
+    for (const [x, y] of c.slice(1)) ctx.lineTo(x, y);
+    ctx.stroke();
   }
 
   // Central bronze/crimson combat sigil ring
@@ -130,9 +164,11 @@ export function buildCrimsonSanctumArena(
   }
 
   // Visible Wall-Splat boundary pillars & energy walls at x = ±(ARENA_HALF_WIDTH + 0.5)
-  const wallMat = new StandardMaterial('arenaWallMat', scene);
-  wallMat.diffuseColor = Color3.FromHexString('#232530');
-  wallMat.specularColor = new Color3(0.25, 0.25, 0.3);
+  const wallMat = createToonMaterial('arenaWallToon', scene, {
+    color: '#454a63',
+    shadow: '#30304a',
+    rim: '#9db0ff'
+  });
 
   const wallFlashMat = new StandardMaterial('wallBoundaryMat', scene);
   wallFlashMat.diffuseColor = Color3.FromHexString('#7a1622');
@@ -160,6 +196,7 @@ export function buildCrimsonSanctumArena(
       pillar.position = new Vector3(side * (wallX + 0.25), 2.25, pz);
       pillar.material = wallMat;
       pillar.parent = root;
+      applyInkOutline(pillar, 0.05);
       shadowGenerator.addShadowCaster(pillar);
     }
     return wall;
@@ -169,9 +206,11 @@ export function buildCrimsonSanctumArena(
   const wallRight = createBoundary(1, 'wallRight');
 
   // 4 Corner Braziers with live flame particles and warm point lights
-  const brazierMat = new StandardMaterial('brazierMat', scene);
-  brazierMat.diffuseColor = Color3.FromHexString('#2c2528');
-  brazierMat.specularColor = new Color3(0.4, 0.3, 0.2);
+  const brazierMat = createToonMaterial('brazierToon', scene, {
+    color: '#4a3d42',
+    shadow: '#2a2030',
+    rim: '#ffb066'
+  });
 
   const emberMat = new StandardMaterial('emberCoreMat', scene);
   emberMat.emissiveColor = Color3.FromHexString('#ff6b1a');
@@ -195,6 +234,7 @@ export function buildCrimsonSanctumArena(
     stand.position = new Vector3(pos.x, 0.47, pos.z);
     stand.material = brazierMat;
     stand.parent = root;
+    applyInkOutline(stand, 0.035);
 
     const coal = MeshBuilder.CreateSphere(`brazierCoal_${idx}`, { diameter: 0.42, segments: 6 }, scene);
     coal.position = new Vector3(pos.x, 0.95, pos.z);
@@ -231,10 +271,15 @@ export function buildCrimsonSanctumArena(
   });
 
   // Background silhouette pagoda roofs & blood moon
-  const silhouetteMat = new StandardMaterial('bgSilhouetteMat', scene);
-  silhouetteMat.diffuseColor = Color3.FromHexString('#12131c');
-  silhouetteMat.emissiveColor = Color3.FromHexString('#08090e');
-  silhouetteMat.specularColor = Color3.Black();
+  const silhouetteMat = createToonMaterial('bgSilhouetteToon', scene, {
+    color: '#2a2d44',
+    shadow: '#1a1c2e',
+    rim: '#6a5acd'
+  });
+  const shojiMat = new StandardMaterial('shojiGlowMat', scene);
+  shojiMat.emissiveColor = Color3.FromHexString('#ffb347');
+  shojiMat.diffuseColor = Color3.FromHexString('#ffb347');
+  shojiMat.disableLighting = true;
 
   for (let i = -2; i <= 2; i++) {
     const tower = MeshBuilder.CreateBox(
@@ -245,6 +290,16 @@ export function buildCrimsonSanctumArena(
     tower.position = new Vector3(i * 4.4, 0.4, 9.5 + Math.abs(i) * 1.4);
     tower.material = silhouetteMat;
     tower.parent = root;
+    applyInkOutline(tower, 0.06);
+    const th = 3.6 + Math.abs(i) * 0.6;
+    for (let wy = 0; wy < 2; wy++) {
+      for (const wx of [-0.5, 0.5]) {
+        const win = MeshBuilder.CreatePlane(`shoji_${i}_${wy}_${wx}`, { width: 0.42, height: 0.62 }, scene);
+        win.position = new Vector3(tower.position.x + wx, tower.position.y - th * 0.5 + 1.3 + wy * 1.1, tower.position.z - 0.72);
+        win.material = shojiMat;
+        win.parent = root;
+      }
+    }
 
     const roof = MeshBuilder.CreateCylinder(
       `bgRoof_${i}`,
@@ -259,12 +314,15 @@ export function buildCrimsonSanctumArena(
     );
     roof.material = silhouetteMat;
     roof.parent = root;
+    applyInkOutline(roof, 0.06);
   }
 
   // Torii / Crimson Arch silhouette at center back
-  const archMat = new StandardMaterial('toriiMat', scene);
-  archMat.diffuseColor = Color3.FromHexString('#3d0d14');
-  archMat.emissiveColor = Color3.FromHexString('#1a0509');
+  const archMat = createToonMaterial('toriiToon', scene, {
+    color: '#c8202f',
+    shadow: '#5a1020',
+    rim: '#ff8a8a'
+  });
   for (const ax of [-2.1, 2.1]) {
     const post = MeshBuilder.CreateCylinder(
       `toriiPost_${ax}`,
@@ -274,6 +332,7 @@ export function buildCrimsonSanctumArena(
     post.position = new Vector3(ax, 0.65, 6.2);
     post.material = archMat;
     post.parent = root;
+    applyInkOutline(post, 0.05);
   }
   const lintel = MeshBuilder.CreateBox(
     'toriiLintel',
@@ -283,6 +342,15 @@ export function buildCrimsonSanctumArena(
   lintel.position = new Vector3(0, 4.75, 6.2);
   lintel.material = archMat;
   lintel.parent = root;
+  applyInkOutline(lintel, 0.05);
+  for (const side of [-1, 1]) {
+    const tip = MeshBuilder.CreateBox(`kasagiTip_${side}`, { width: 1.1, height: 0.3, depth: 0.46 }, scene);
+    tip.position = new Vector3(side * 3.1, 4.95, 6.2);
+    tip.rotation.z = side * 0.28;
+    tip.material = archMat;
+    tip.parent = root;
+    applyInkOutline(tip, 0.05);
+  }
 
   const subLintel = MeshBuilder.CreateBox(
     'toriiSubLintel',
@@ -292,11 +360,14 @@ export function buildCrimsonSanctumArena(
   subLintel.position = new Vector3(0, 4.05, 6.2);
   subLintel.material = archMat;
   subLintel.parent = root;
+  applyInkOutline(subLintel, 0.05);
 
   // Blood Moon disc in the night sky
   const moonMat = new StandardMaterial('bloodMoonMat', scene);
-  moonMat.emissiveColor = Color3.FromHexString('#b91c2c');
-  moonMat.diffuseColor = Color3.FromHexString('#dc2626');
+  const moonTex = createMoonTexture(scene);
+  moonMat.emissiveTexture = moonTex;
+  moonMat.diffuseColor = Color3.Black();
+  moonMat.disableLighting = true;
   moonMat.specularColor = Color3.Black();
   const moon = MeshBuilder.CreateDisc('bloodMoon', { radius: 2.8, tessellation: 28 }, scene);
   moon.position = new Vector3(-3.8, 6.2, 19.0);

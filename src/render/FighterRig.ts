@@ -3,12 +3,29 @@ import {
   MeshBuilder,
   ShadowGenerator,
   StandardMaterial,
+  Texture,
   TransformNode,
   Vector3
 } from '@babylonjs/core';
-import type { Mesh, Scene } from '@babylonjs/core';
+import type { Mesh, Scene, ShaderMaterial } from '@babylonjs/core';
 import { getCharacterDef } from '../data/characters/index.ts';
-import type { CharacterId, FighterSnapshot, MoveData } from '../engine/types.ts';
+import type {
+  AuraColorId,
+  CharacterId,
+  FighterAppearance,
+  FighterSnapshot,
+  HairStyle,
+  MoveData
+} from '../engine/types.ts';
+import { createDefaultAnimePortrait } from './FaceFilter.ts';
+import { applyInkOutline, createToonMaterial } from './ToonMaterial.ts';
+
+const AURA_HEX: Record<AuraColorId, string> = {
+  crimson: '#ef4444',
+  gold: '#fbbf24',
+  cyan: '#22d3ee',
+  emerald: '#34d399'
+};
 
 interface PoseAngles {
   pelvisY: number;
@@ -88,11 +105,14 @@ export class FighterRig {
 
   private smearMesh!: Mesh;
   private smearMat!: StandardMaterial;
-  private auraMesh!: Mesh;
   private auraMat!: StandardMaterial;
-  private primaryMat!: StandardMaterial;
-  private accentMat!: StandardMaterial;
   private meshes: Mesh[] = [];
+  private mats: (ShaderMaterial | StandardMaterial)[] = [];
+  private textures: Texture[] = [];
+  private auraCones: Mesh[] = [];
+  private tieMesh: Mesh | null = null;
+  private faceTex: Texture | null = null;
+  private appearance: FighterAppearance | null = null;
 
   constructor(
     playerId: 1 | 2,
@@ -160,21 +180,47 @@ export class FighterRig {
     this.buildVisualMeshes(characterId);
   }
 
+  setAppearance(appearance: FighterAppearance | null): void {
+    const next = appearance ?? null;
+    if (JSON.stringify(next) === JSON.stringify(this.appearance)) return;
+    this.appearance = next;
+    this.disposeMeshes();
+    this.buildVisualMeshes(this.characterId);
+  }
+
   private disposeMeshes(): void {
     for (const m of this.meshes) {
       this.shadowGenerator.removeShadowCaster(m);
       m.dispose();
     }
     this.meshes = [];
+    for (const mt of this.mats) mt.dispose();
+    this.mats = [];
+    for (const t of this.textures) t.dispose();
+    this.textures = [];
+    this.auraCones = [];
+    this.tieMesh = null;
   }
 
-  private makeMat(name: string, hex: string, emissiveHex?: string): StandardMaterial {
-    const mat = new StandardMaterial(name, this.scene);
+  private toon(name: string, hex: string, opts: { shadow?: string; rim?: string; emissive?: number; texture?: Texture } = {}): ShaderMaterial {
+    const m = createToonMaterial(`p${this.playerId}_${name}`, this.scene, {
+      color: hex,
+      shadow: opts.shadow,
+      rim: opts.rim,
+      emissive: opts.emissive,
+      texture: opts.texture ?? null
+    });
+    this.mats.push(m);
+    return m;
+  }
+
+  private glowMat(name: string, hex: string, alpha = 1): StandardMaterial {
+    const mat = new StandardMaterial(`p${this.playerId}_${name}`, this.scene);
     mat.diffuseColor = Color3.FromHexString(hex);
-    mat.specularColor = new Color3(0.25, 0.25, 0.28);
-    if (emissiveHex) {
-      mat.emissiveColor = Color3.FromHexString(emissiveHex);
-    }
+    mat.emissiveColor = Color3.FromHexString(hex);
+    mat.disableLighting = true;
+    mat.alpha = alpha;
+    this.mats.push(mat);
     return mat;
   }
 
@@ -183,253 +229,238 @@ export class FighterRig {
     mesh: Mesh,
     parent: TransformNode,
     pos: Vector3,
-    mat: StandardMaterial
+    mat: ShaderMaterial | StandardMaterial,
+    outline: number | null = 0.02
   ): Mesh {
     mesh.name = `f${this.playerId}_${name}`;
     mesh.parent = parent;
     mesh.position = pos;
     mesh.material = mat;
+    if (outline !== null) applyInkOutline(mesh, outline);
     this.shadowGenerator.addShadowCaster(mesh);
     this.meshes.push(mesh);
     return mesh;
   }
 
+  private sphere(d: number, sx = 1, sy = 1, sz = 1, slice = 1): Mesh {
+    const m = MeshBuilder.CreateSphere('s', { diameter: d, segments: 14, slice }, this.scene);
+    m.scaling.set(sx, sy, sz);
+    return m;
+  }
+
+  private capsule(h: number, r: number): Mesh {
+    return MeshBuilder.CreateCapsule('c', { height: h, radius: r, tessellation: 10, subdivisions: 2 }, this.scene);
+  }
+
+  private cone(h: number, dBottom: number, dTop = 0, tess = 8): Mesh {
+    return MeshBuilder.CreateCylinder('k', { height: h, diameterTop: dTop, diameterBottom: dBottom, tessellation: tess }, this.scene);
+  }
+
   private buildVisualMeshes(charId: CharacterId): void {
     const def = getCharacterDef(charId);
-    const p = this.playerId;
+    const app = this.appearance;
+    const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
+    const ink = '#08090d';
 
-    this.primaryMat = this.makeMat(`p${p}_primary`, def.colors.primary);
-    const secondaryMat = this.makeMat(`p${p}_secondary`, def.colors.secondary);
-    this.accentMat = this.makeMat(`p${p}_accent`, def.colors.accent, def.colors.accent);
-    const skinMat = this.makeMat(`p${p}_skin`, def.colors.skin);
-    const darkHairMat = this.makeMat(`p${p}_hair`, '#11131a');
-    const glowMat = this.makeMat(`p${p}_glow`, def.colors.glow, def.colors.glow);
+    const skinHex = def.colors.skin;
+    const skin = this.toon('skin', skinHex, { shadow: '#c8869a', rim: '#ffd9c0' });
+    const secondary = this.toon('secondary', def.colors.secondary, { shadow: '#3b3d66' });
+    const primary = this.toon('primary', def.colors.primary, { shadow: charId === 'marcus' ? '#9aa6c8' : '#5b1a3a' });
+    const accent = this.toon('accent', def.colors.accent, { emissive: charId === 'vex' ? 0.1 : 0.04 });
+    const hairHex = charId === 'marcus' ? '#3a2a1e' : charId === 'kaze' ? '#15171f' : '#14161e';
+    const hairMat = this.toon('hair', hairHex, { shadow: '#0a0b10', rim: '#9fb4ff' });
+    const darkMat = this.toon('dark', '#14161e', { shadow: '#050608' });
+    const shoeMat = this.toon('shoe', charId === 'marcus' ? '#2a1a12' : '#14161e', { shadow: '#0a0605' });
+    const glowHex = def.colors.glow;
 
-    // Pelvis & Belt
-    this.addPart(
-      'pelvisMesh',
-      MeshBuilder.CreateBox('pelvisBox', { width: 0.26, height: 0.16, depth: 0.36 }, this.scene),
-      this.pelvis,
-      new Vector3(0, 0, 0),
-      secondaryMat
-    );
-    this.addPart(
-      'beltMesh',
-      MeshBuilder.CreateBox('beltBox', { width: 0.29, height: 0.06, depth: 0.38 }, this.scene),
-      this.pelvis,
-      new Vector3(0, 0.07, 0),
-      this.accentMat
-    );
-
-    // Torso (broad V-tapered fighting-game silhouette)
-    this.addPart(
-      'torsoMesh',
-      MeshBuilder.CreateBox('torsoBox', { width: 0.28, height: 0.48, depth: 0.44 }, this.scene),
-      this.torso,
-      new Vector3(0, 0.24, 0),
-      charId === 'kaze' ? this.primaryMat : secondaryMat
-    );
-
+    // --- Pelvis & belt
+    this.addPart('pelvis', this.sphere(0.3, 0.85, 0.6, 1.25), this.pelvis, V(0, 0, 0), secondary);
+    const beltMat = charId === 'kaze' ? darkMat : charId === 'marcus' ? this.toon('belt', '#1a1410') : accent;
+    const belt = this.addPart('belt', MeshBuilder.CreateCylinder('belt', { height: 0.08, diameter: 0.3, tessellation: 16 }, this.scene), this.pelvis, V(0, 0.08, 0), beltMat);
+    belt.scaling.set(0.9, 1, 1.28);
+    if (charId === 'marcus') {
+      this.addPart('buckle', MeshBuilder.CreateBox('b', { width: 0.02, height: 0.05, depth: 0.06 }, this.scene), this.pelvis, V(0.14, 0.08, 0), this.toon('gold', '#fbbf24', { emissive: 0.3 }), 0.01);
+    }
     if (charId === 'kaze') {
-      // Kaze: Crimson Gi trim & open chest V-plate
-      this.addPart(
-        'chestSkin',
-        MeshBuilder.CreateBox('chest', { width: 0.05, height: 0.3, depth: 0.2 }, this.scene),
-        this.torso,
-        new Vector3(0.13, 0.28, 0),
-        skinMat
-      );
-      // Shoulder pads
+      // obi knot + tails
       for (const s of [-1, 1]) {
-        this.addPart(
-          `giShoulder_${s}`,
-          MeshBuilder.CreateBox('sh', { width: 0.18, height: 0.1, depth: 0.15 }, this.scene),
-          s === 1 ? this.lShoulder : this.rShoulder,
-          new Vector3(0, 0.02, s * 0.02),
-          this.primaryMat
-        );
+        const t = this.addPart(`obiTail${s}`, MeshBuilder.CreateBox('t', { width: 0.04, height: 0.26, depth: 0.05 }, this.scene), this.pelvis, V(-0.14, -0.08, s * 0.05), darkMat, 0.012);
+        t.rotation.z = 0.2 * s;
       }
-    } else {
-      // Vex: Assassin armored chestplate + amber sash
-      this.addPart(
-        'vexPlate',
-        MeshBuilder.CreateBox('plate', { width: 0.31, height: 0.28, depth: 0.46 }, this.scene),
-        this.torso,
-        new Vector3(0.02, 0.31, 0),
-        this.primaryMat
-      );
-      const sash = this.addPart(
-        'vexScarf',
-        MeshBuilder.CreateBox('scarf', { width: 0.5, height: 0.08, depth: 0.18 }, this.scene),
-        this.torso,
-        new Vector3(-0.28, 0.48, 0),
-        this.primaryMat
-      );
-      sash.rotation.z = 0.42;
     }
 
-    // Head + distinctive headgear
-    this.addPart(
-      'headMesh',
-      MeshBuilder.CreateBox('headBox', { width: 0.22, height: 0.24, depth: 0.21 }, this.scene),
-      this.head,
-      new Vector3(0, 0.1, 0),
-      charId === 'kaze' ? skinMat : darkHairMat
-    );
+    // --- Torso (tapered, V-shaped)
+    const torsoMat = charId === 'vex' ? secondary : primary;
+    const torso = this.addPart('torso', this.cone(0.5, 0.34, 0.52, 16), this.torso, V(0, 0.24, 0), torsoMat, 0.022);
+    torso.scaling.set(0.64, 1, 1);
 
     if (charId === 'kaze') {
-      // Spiky hair + Crimson Headband & flowing tail
-      this.addPart(
-        'kazeHair',
-        MeshBuilder.CreateBox('hair', { width: 0.24, height: 0.11, depth: 0.23 }, this.scene),
-        this.head,
-        new Vector3(-0.01, 0.22, 0),
-        darkHairMat
-      );
-      this.addPart(
-        'headband',
-        MeshBuilder.CreateBox('band', { width: 0.24, height: 0.055, depth: 0.23 }, this.scene),
-        this.head,
-        new Vector3(0, 0.15, 0),
-        this.primaryMat
-      );
-      const tail = this.addPart(
-        'headbandTail',
-        MeshBuilder.CreateBox('tail', { width: 0.36, height: 0.045, depth: 0.07 }, this.scene),
-        this.head,
-        new Vector3(-0.24, 0.12, 0),
-        this.primaryMat
-      );
-      tail.rotation.z = 0.35;
-    } else {
-      // Vex: Bone Oni Mask + Glowing Amber Visor + Horns
-      this.addPart(
-        'oniMask',
-        MeshBuilder.CreateBox('mask', { width: 0.07, height: 0.15, depth: 0.22 }, this.scene),
-        this.head,
-        new Vector3(0.11, 0.06, 0),
-        this.accentMat
-      );
-      this.addPart(
-        'oniEyes',
-        MeshBuilder.CreateBox('eyes', { width: 0.06, height: 0.04, depth: 0.17 }, this.scene),
-        this.head,
-        new Vector3(0.115, 0.14, 0),
-        glowMat
-      );
-      for (const side of [-1, 1]) {
-        const horn = this.addPart(
-          `horn_${side}`,
-          MeshBuilder.CreateCylinder(
-            'horn',
-            { height: 0.16, diameterTop: 0.01, diameterBottom: 0.05, tessellation: 6 },
-            this.scene
-          ),
-          this.head,
-          new Vector3(0.06, 0.25, side * 0.08),
-          this.primaryMat
-        );
-        horn.rotation.z = -0.35;
+      const chest = this.addPart('chestSkin', this.sphere(0.2, 0.35, 1.3, 0.8), this.torso, V(0.15, 0.3, 0), skin, 0.01);
+      chest.rotation.z = 0;
+      for (const s of [-1, 1]) {
+        this.addPart(`lapel${s}`, MeshBuilder.CreateBox('l', { width: 0.02, height: 0.3, depth: 0.06 }, this.scene), this.torso, V(0.16, 0.3, s * 0.1), accent, 0.01).rotation.x = -s * 0.3;
       }
+    } else if (charId === 'vex') {
+      this.addPart('chestPlate', this.sphere(0.34, 0.55, 0.9, 1.1), this.torso, V(0.06, 0.32, 0), primary, 0.02);
+      for (const s of [-1, 1]) {
+        this.addPart(`pauldron${s}`, this.sphere(0.2, 1, 0.75, 1), this.torso, V(0, 0.47, s * 0.27), primary, 0.02);
+      }
+      for (let i = 0; i < 2; i++) {
+        const sc = this.addPart(`scarf${i}`, MeshBuilder.CreateBox('sc', { width: 0.34, height: 0.07, depth: 0.1 }, this.scene), this.torso, V(-0.27 - i * 0.12, 0.46 - i * 0.06, i * 0.03), accent, 0.012);
+        sc.rotation.z = 0.5 + i * 0.25;
+      }
+      this.addPart('vexSash', this.cone(0.1, 0.36, 0.34, 14), this.torso, V(0, 0.02, 0), primary, 0.015).scaling.set(0.68, 1, 1.1);
+    } else {
+      // collar + tie
+      for (const s of [-1, 1]) {
+        const col = this.addPart(`collar${s}`, MeshBuilder.CreateBox('co', { width: 0.07, height: 0.09, depth: 0.04 }, this.scene), this.torso, V(0.1, 0.5, s * 0.05), primary, 0.012);
+        col.rotation.x = s * 0.5;
+      }
+      const tie = this.addPart('tie', MeshBuilder.CreateBox('tie', { width: 0.02, height: 0.34, depth: 0.065 }, this.scene), this.torso, V(0.17, 0.3, 0), accent, 0.012);
+      tie.setPivotPoint(new Vector3(0, 0.17, 0));
+      this.tieMesh = tie;
     }
 
-    // Arms & Forearms / Fists / Blades
-    const buildArm = (shoulder: TransformNode, elbow: TransformNode, tag: string) => {
-      this.addPart(
-        `${tag}_upperArm`,
-        MeshBuilder.CreateBox('ua', { width: 0.12, height: 0.27, depth: 0.12 }, this.scene),
-        shoulder,
-        new Vector3(0, -0.14, 0),
-        charId === 'kaze' ? skinMat : secondaryMat
-      );
-      this.addPart(
-        `${tag}_forearm`,
-        MeshBuilder.CreateBox('fa', { width: 0.11, height: 0.25, depth: 0.11 }, this.scene),
-        elbow,
-        new Vector3(0, -0.13, 0),
-        charId === 'kaze' ? this.accentMat : this.primaryMat
-      );
-      this.addPart(
-        `${tag}_fist`,
-        MeshBuilder.CreateBox('fist', { width: 0.12, height: 0.12, depth: 0.12 }, this.scene),
-        elbow,
-        new Vector3(0, -0.28, 0),
-        charId === 'kaze' ? this.primaryMat : darkHairMat
-      );
-      if (charId === 'vex') {
-        this.addPart(
-          `${tag}_blade`,
-          MeshBuilder.CreateBox('blade', { width: 0.04, height: 0.28, depth: 0.04 }, this.scene),
-          elbow,
-          new Vector3(-0.06, -0.24, 0),
-          this.accentMat
-        );
+    // --- Head
+    const head = this.addPart('head', this.sphere(0.25, 0.78, 1.0, 0.92), this.head, V(0, 0.12, 0), charId === 'vex' ? darkMat : skin, 0.022);
+    void head;
+    this.faceTex = null;
+    const faceUrl = app?.faceDataUrl;
+    if (faceUrl) {
+      const t = new Texture(faceUrl, this.scene, true, true);
+      this.textures.push(t);
+      this.faceTex = t;
+    } else {
+      const t = new Texture(createDefaultAnimePortrait(charId), this.scene, true, true);
+      this.textures.push(t);
+      this.faceTex = t;
+    }
+    const faceMat = this.toon('face', '#ffffff', { texture: this.faceTex, emissive: 0.32, shadow: '#e8d8e8' });
+    faceMat.backFaceCulling = false;
+    const face = MeshBuilder.CreateDisc('facePlate', { radius: 0.092, tessellation: 28 }, this.scene);
+    face.rotation.y = -Math.PI / 2;
+    this.addPart('faceDisc', face, this.head, V(0.104, 0.118, 0), faceMat, null);
+
+    // --- Hair & accessories
+    const hair: HairStyle = app?.hairStyle ?? (charId === 'kaze' ? 'SPIKY' : charId === 'vex' ? 'MASKED' : 'SLICK');
+    const headband = app ? !!app.headband : charId === 'kaze';
+    const glasses = app ? !!app.glasses : charId === 'marcus';
+    const beard = app ? !!app.beard : false;
+    const hv = (x: number, y: number, z: number) => V(x, y, z);
+
+    if (hair !== 'BALD') {
+      const cap = this.addPart('hairCap', this.sphere(0.27, 0.95, 0.95, 0.95, 0.5), this.head, hv(-0.035, 0.175, 0), hairMat, 0.018);
+      void cap;
+    }
+    if (hair === 'SPIKY') {
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2;
+        const sp = this.addPart(`spike${i}`, this.cone(0.2, 0.085), this.head, hv(-0.04 + Math.cos(a) * 0.075, 0.28, Math.sin(a) * 0.09), hairMat, 0.014);
+        sp.rotation.z = Math.cos(a) > 0 ? -0.2 : 0.7;
+        sp.rotation.x = Math.sin(a) * 0.5;
       }
+    } else if (hair === 'PONYTAIL') {
+      const pt = this.addPart('ponytail', this.cone(0.3, 0.07, 0.025), this.head, hv(-0.17, 0.12, 0), hairMat, 0.014);
+      pt.rotation.z = 0.9;
+    } else if (hair === 'SLICK') {
+      this.addPart('hairBack', this.sphere(0.2, 0.9, 0.9, 1), this.head, hv(-0.07, 0.11, 0), hairMat, 0.014);
+    } else if (hair === 'MASKED') {
+      this.addPart('maskBack', this.sphere(0.27, 0.85, 1, 0.97), this.head, hv(-0.05, 0.12, 0), darkMat, 0.016);
+      for (const s of [-1, 1]) {
+        const horn = this.addPart(`horn${s}`, this.cone(0.18, 0.05, 0.005, 6), this.head, hv(0.0, 0.3, s * 0.09), primary, 0.012);
+        horn.rotation.z = -0.35;
+        horn.rotation.x = s * 0.35;
+      }
+    }
+    if (headband) {
+      const hb = this.addPart('headband', MeshBuilder.CreateTorus('hb', { diameter: 0.25, thickness: 0.04, tessellation: 20 }, this.scene), this.head, hv(-0.005, 0.2, 0), charId === 'kaze' || !app ? primary : this.toon('hbCustom', '#dc2626', { emissive: 0.05 }), 0.012);
+      hb.scaling.set(0.82, 1, 0.95);
+      for (const s of [-1, 1]) {
+        const rb = this.addPart(`ribbon${s}`, MeshBuilder.CreateBox('rb', { width: 0.3, height: 0.03, depth: 0.05 }, this.scene), this.head, hv(-0.26, 0.15, s * 0.03), primary, 0.01);
+        rb.rotation.z = 0.28 + (s > 0 ? 0.18 : 0);
+        rb.rotation.y = s * 0.2;
+      }
+    }
+    if (glasses) {
+      for (const s of [-1, 1]) {
+        const r = this.addPart(`lens${s}`, MeshBuilder.CreateTorus('g', { diameter: 0.075, thickness: 0.012, tessellation: 16 }, this.scene), this.head, hv(0.114, 0.13, s * 0.04), darkMat, null);
+        r.rotation.z = Math.PI / 2;
+      }
+      this.addPart('bridge', MeshBuilder.CreateBox('br', { width: 0.01, height: 0.01, depth: 0.03 }, this.scene), this.head, hv(0.114, 0.14, 0), darkMat, null);
+    }
+    if (beard) {
+      this.addPart('beard', this.sphere(0.17, 0.55, 0.55, 0.85, 0.6), this.head, hv(0.075, 0.035, 0), hairMat, 0.012).rotation.z = Math.PI;
+    }
+
+    // --- Arms
+    const sleeveMat = charId === 'kaze' ? skin : charId === 'vex' ? secondary : primary;
+    const buildArm = (shoulder: TransformNode, elbow: TransformNode, tag: string) => {
+      this.addPart(`${tag}_upperArm`, this.capsule(0.3, 0.056), shoulder, V(0, -0.14, 0), sleeveMat, 0.018);
+      const foreMat = charId === 'vex' ? secondary : skin;
+      this.addPart(`${tag}_forearm`, this.capsule(0.28, 0.048), elbow, V(0, -0.13, 0), foreMat, 0.018);
+      if (charId === 'kaze') {
+        this.addPart(`${tag}_wrap`, MeshBuilder.CreateCylinder('w', { height: 0.14, diameter: 0.12, tessellation: 12 }, this.scene), elbow, V(0, -0.2, 0), accent, 0.014);
+      } else if (charId === 'vex') {
+        this.addPart(`${tag}_vambrace`, MeshBuilder.CreateCylinder('w', { height: 0.18, diameter: 0.12, tessellation: 12 }, this.scene), elbow, V(0, -0.16, 0), primary, 0.014);
+        this.addPart(`${tag}_blade`, MeshBuilder.CreateBox('bl', { width: 0.025, height: 0.34, depth: 0.045 }, this.scene), elbow, V(-0.07, -0.26, 0), this.toon('blade', '#e5e7eb', { emissive: 0.25 }), 0.01);
+      } else {
+        this.addPart(`${tag}_cuff`, MeshBuilder.CreateCylinder('w', { height: 0.05, diameter: 0.115, tessellation: 12 }, this.scene), elbow, V(0, -0.02, 0), primary, 0.012);
+      }
+      const fistMat = charId === 'kaze' ? accent : charId === 'vex' ? darkMat : skin;
+      this.addPart(`${tag}_fist`, this.sphere(0.135), elbow, V(0, -0.29, 0), fistMat, 0.016);
     };
     buildArm(this.lShoulder, this.lElbow, 'l');
     buildArm(this.rShoulder, this.rElbow, 'r');
 
-    // Legs & Shins / Feet
+    // --- Legs
+    const legMat = charId === 'kaze' ? secondary : charId === 'vex' ? secondary : this.toon('slacks', '#3b4252', { shadow: '#1a1d2b' });
     const buildLeg = (hip: TransformNode, knee: TransformNode, tag: string) => {
-      this.addPart(
-        `${tag}_thigh`,
-        MeshBuilder.CreateBox('th', { width: 0.16, height: 0.42, depth: 0.16 }, this.scene),
-        hip,
-        new Vector3(0, -0.21, 0),
-        secondaryMat
-      );
-      this.addPart(
-        `${tag}_shin`,
-        MeshBuilder.CreateBox('shn', { width: 0.14, height: 0.41, depth: 0.14 }, this.scene),
-        knee,
-        new Vector3(0, -0.21, 0),
-        charId === 'kaze' ? secondaryMat : this.primaryMat
-      );
-      this.addPart(
-        `${tag}_foot`,
-        MeshBuilder.CreateBox('ft', { width: 0.24, height: 0.1, depth: 0.14 }, this.scene),
-        knee,
-        new Vector3(0.05, -0.44, 0),
-        darkHairMat
-      );
+      this.addPart(`${tag}_thigh`, this.capsule(0.46, 0.088), hip, V(0, -0.21, 0), legMat, 0.02);
+      this.addPart(`${tag}_shin`, this.capsule(0.44, 0.068), knee, V(0, -0.21, 0), charId === 'vex' ? primary : legMat, 0.02);
+      if (charId === 'vex') {
+        this.addPart(`${tag}_greave`, MeshBuilder.CreateCylinder('g', { height: 0.2, diameter: 0.16, tessellation: 12 }, this.scene), knee, V(0, -0.28, 0), secondary, 0.014);
+      }
+      const foot = this.addPart(`${tag}_foot`, this.sphere(0.2, 1.2, 0.5, 0.75), knee, V(0.05, -0.45, 0), shoeMat, 0.018);
+      void foot;
     };
     buildLeg(this.lHip, this.lKnee, 'l');
     buildLeg(this.rHip, this.rKnee, 'r');
 
-    // Active attack smear arc
-    this.smearMat = this.makeMat(`p${p}_smear`, def.colors.glow, def.colors.glow);
-    this.smearMat.alpha = 0.65;
-    this.smearMesh = MeshBuilder.CreateTorus(
-      `p${p}_smearArc`,
-      { diameter: 1.05, thickness: 0.07, tessellation: 18 },
-      this.scene
-    );
+    // --- Attack smear
+    this.smearMat = this.glowMat('smear', glowHex, 0.6);
+    this.smearMesh = MeshBuilder.CreateTorus(`p${this.playerId}_smearArc`, { diameter: 1.05, thickness: 0.07, tessellation: 18 }, this.scene);
     this.smearMesh.parent = this.torso;
-    this.smearMesh.position = new Vector3(0.65, 0.2, 0);
-    this.smearMesh.scaling = new Vector3(1.1, 0.55, 0.4);
+    this.smearMesh.position = V(0.65, 0.2, 0);
+    this.smearMesh.scaling = V(1.1, 0.55, 0.4);
     this.smearMesh.material = this.smearMat;
     this.smearMesh.isVisible = false;
     this.meshes.push(this.smearMesh);
 
-    // Rage / Armor / Unblockable aura cylinder
-    this.auraMat = this.makeMat(`p${p}_aura`, def.colors.glow, def.colors.glow);
-    this.auraMat.alpha = 0.22;
-    this.auraMesh = MeshBuilder.CreateCylinder(
-      `p${p}_auraCyl`,
-      { height: 1.85, diameterTop: 0.65, diameterBottom: 0.95, tessellation: 12 },
-      this.scene
-    );
-    this.auraMesh.parent = this.root;
-    this.auraMesh.position = new Vector3(0, 0.95, 0);
-    this.auraMesh.material = this.auraMat;
-    this.auraMesh.isVisible = false;
-    this.meshes.push(this.auraMesh);
+    // --- Dragon Ball-style flame ki aura (cones)
+    this.auraMat = this.glowMat('aura', '#ef4444', 0.35);
+    this.auraCones = [];
+    const N = 9;
+    for (let i = 0; i < N; i++) {
+      const a = (i / N) * Math.PI * 2;
+      const h = 1.1 + (i % 3) * 0.45;
+      const c = MeshBuilder.CreateCylinder(`p${this.playerId}_flame${i}`, { height: h, diameterTop: 0, diameterBottom: 0.28, tessellation: 6 }, this.scene);
+      c.parent = this.root;
+      c.position = V(Math.cos(a) * 0.38, h / 2 + 0.05, Math.sin(a) * 0.38);
+      c.rotation.z = -Math.cos(a) * 0.12;
+      c.rotation.x = Math.sin(a) * 0.12;
+      c.material = this.auraMat;
+      c.isVisible = false;
+      c.isPickable = false;
+      this.meshes.push(c);
+      this.auraCones.push(c);
+    }
+    void ink;
   }
 
   private computeAttackPose(fighter: FighterSnapshot, move: MoveData): PoseAngles {
     const isLow = move.height === 'LOW';
     const isKick = move.id === 'low_shin_kick' || move.id === 'iron_sweep' || move.id === 'spinning_high';
-    const isLauncher = move.id === 'df2_launcher' || move.id === 'rising_dragon';
+    const isLauncher = move.id === 'df2_launcher' || move.id === 'rising_dragon' || move.id === 'corporate_slam';
     const isThrow = move.category === 'THROW';
     const isSuper = move.category === 'SUPER' || move.category === 'FINISHER';
 
@@ -734,25 +765,32 @@ export class FighterRig {
       this.smearMesh.rotation.z = move.id === 'df2_launcher' ? 1.1 : 0.25;
     }
 
-    // Rage / Armor / Unblockable aura visibility
+    // Ki aura (flame cones): armor = gold, rage/unblockable = fighter's aura colour
     const hasArmor =
       move?.armorFrames &&
       fighter.moveFrame >= move.armorFrames[0] &&
       fighter.moveFrame <= move.armorFrames[1];
     const isUnblockable = move?.height === 'UNBLOCKABLE';
+    const customAura = this.appearance?.auraColor ? AURA_HEX[this.appearance.auraColor] : null;
+    const auraOn = !!hasArmor || isUnblockable || fighter.rageActive || fighter.state === 'SUPER_FREEZE';
+    const hex = hasArmor ? customAura ?? '#fbbf24' : customAura ?? '#ef4444';
+    if (auraOn) {
+      this.auraMat.diffuseColor = Color3.FromHexString(hex);
+      this.auraMat.emissiveColor = Color3.FromHexString(hex);
+      this.auraMat.alpha = hasArmor ? 0.42 : 0.28 + Math.abs(Math.sin(clockSeconds * 9)) * 0.14;
+    }
+    this.auraCones.forEach((c, i) => {
+      c.isVisible = auraOn;
+      if (auraOn) {
+        const f = 1 + Math.sin(clockSeconds * 14 + i * 1.7) * 0.22;
+        c.scaling.y = f;
+        c.scaling.x = c.scaling.z = 0.85 + Math.cos(clockSeconds * 11 + i) * 0.15;
+      }
+    });
 
-    if (hasArmor) {
-      this.auraMesh.isVisible = true;
-      this.auraMat.diffuseColor = Color3.FromHexString('#fbbf24');
-      this.auraMat.emissiveColor = Color3.FromHexString('#f59e0b');
-      this.auraMat.alpha = 0.34;
-    } else if (isUnblockable || fighter.rageActive) {
-      this.auraMesh.isVisible = true;
-      this.auraMat.diffuseColor = Color3.FromHexString('#dc2626');
-      this.auraMat.emissiveColor = Color3.FromHexString('#ef4444');
-      this.auraMat.alpha = 0.14 + Math.abs(Math.sin(clockSeconds * 7)) * 0.14;
-    } else {
-      this.auraMesh.isVisible = false;
+    this.head.rotation.y = fighter.facing * 0.85 - pose.torsoTwistY;
+    if (this.tieMesh) {
+      this.tieMesh.rotation.z = -0.1 - Math.abs(pose.torsoLeanZ) * 0.5 + Math.sin(clockSeconds * 6) * 0.06;
     }
   }
 }

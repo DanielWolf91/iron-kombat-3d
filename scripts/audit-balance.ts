@@ -111,7 +111,7 @@ export function auditCharacterBalance(char: CharacterDef): BalanceAuditResult {
   const jab = char.moves.jab;
   const mid = char.moves.mid_straight;
   const ender =
-    char.moves.lunging_elbow ?? char.moves.reaper_overhead ?? char.moves.spinning_high ?? mid;
+    char.moves.overtime_lariat ?? char.moves.lunging_elbow ?? char.moves.reaper_overhead ?? char.moves.spinning_high ?? mid;
   const rage = char.moves.rage_art;
 
   let standardComboDamage = 0;

@@ -1,12 +1,27 @@
 import type { AudioManager, AudioVolumes } from '../audio/AudioManager.ts';
 import { CHARACTER_LIST, getCharacterDef } from '../data/characters/index.ts';
-import type { AiDifficulty, CharacterId, GameMode } from '../engine/types.ts';
+import type { AiDifficulty, CharacterId, FighterAppearance, GameMode } from '../engine/types.ts';
+import { loadCustomFighters, profileToAppearance } from '../data/customRoster.ts';
+import type { CustomFighterProfile } from '../data/customRoster.ts';
 
 export type ScreenName = 'MAIN_MENU' | 'CHAR_SELECT' | 'IN_GAME' | 'PAUSE' | 'POST_MATCH';
 
 export interface MenuCallbacks {
-  onStartMatch: (p1: CharacterId, p2: CharacterId, mode: GameMode, diff: AiDifficulty) => void;
-  onSelectPreviewChars: (p1: CharacterId, p2: CharacterId) => void;
+  onStartMatch: (
+    p1: CharacterId,
+    p2: CharacterId,
+    mode: GameMode,
+    diff: AiDifficulty,
+    a1: FighterAppearance | null,
+    a2: FighterAppearance | null
+  ) => void;
+  onOpenFaceStudio: () => void;
+  onSelectPreviewChars: (
+    p1: CharacterId,
+    p2: CharacterId,
+    a1: FighterAppearance | null,
+    a2: FighterAppearance | null
+  ) => void;
   onResume: () => void;
   onRematch: () => void;
   onReturnMainMenu: () => void;
@@ -25,6 +40,8 @@ export class MenuController {
   private selectedP1: CharacterId = 'kaze';
   private selectedP2: CharacterId = 'vex';
   private selectedDiff: AiDifficulty = 'MEDIUM';
+  private customP1: CustomFighterProfile | null = null;
+  private customP2: CustomFighterProfile | null = null;
   private pauseTab: 'MOVELIST' | 'AUDIO' = 'MOVELIST';
   private movelistPlayer: 1 | 2 = 1;
   private returnScreenAfterPause: ScreenName = 'MAIN_MENU';
@@ -78,6 +95,38 @@ export class MenuController {
     }
   }
 
+  /** Select a saved custom fighter (face + look) for a player slot. */
+  applyCustom(player: 1 | 2, profile: CustomFighterProfile): void {
+    if (player === 1) {
+      this.selectedP1 = profile.baseCharacterId;
+      this.customP1 = profile;
+    } else {
+      this.selectedP2 = profile.baseCharacterId;
+      this.customP2 = profile;
+    }
+    this.callbacks.onSelectPreviewChars(
+      this.selectedP1,
+      this.selectedP2,
+      this.customP1 ? profileToAppearance(this.customP1) : null,
+      this.customP2 ? profileToAppearance(this.customP2) : null
+    );
+    this.renderCharSelect();
+  }
+
+  /** Called when the saved roster changes (drops selections that were deleted). */
+  refreshRoster(): void {
+    const ids = new Set(loadCustomFighters().map((f) => f.id));
+    if (this.customP1 && !ids.has(this.customP1.id)) this.customP1 = null;
+    if (this.customP2 && !ids.has(this.customP2.id)) this.customP2 = null;
+    this.callbacks.onSelectPreviewChars(
+      this.selectedP1,
+      this.selectedP2,
+      this.customP1 ? profileToAppearance(this.customP1) : null,
+      this.customP2 ? profileToAppearance(this.customP2) : null
+    );
+    this.renderCharSelect();
+  }
+
   private renderMainMenu(): void {
     this.mainMenuEl.innerHTML = `
       <div class="main-menu-layout">
@@ -102,6 +151,10 @@ export class MenuController {
             <span>TRAINING MODE</span>
             <span class="btn-sub">HITBOXY · FRAME DATA</span>
           </button>
+          <button type="button" class="action-btn" id="btn-open-face-studio-main">
+            <span>FACE STUDIO</span>
+            <span class="btn-sub">TWARZE ZESPOŁU · CEL-SHADING</span>
+          </button>
           <button type="button" class="action-btn" id="btn-open-settings">
             <span>STEROWANIE & AUDIO</span>
             <span class="btn-sub">MOVELIST · MIKSER</span>
@@ -124,6 +177,10 @@ export class MenuController {
       this.audio.unlock();
       this.selectedMode = 'TRAINING';
       this.showScreen('CHAR_SELECT');
+    });
+    this.mainMenuEl.querySelector('#btn-open-face-studio-main')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.callbacks.onOpenFaceStudio();
     });
     this.mainMenuEl.querySelector('#btn-open-settings')?.addEventListener('click', () => {
       this.audio.unlock();
@@ -161,20 +218,39 @@ export class MenuController {
         .join('');
     };
 
-    const renderCards = (player: 1 | 2, selected: CharacterId) =>
-      CHARACTER_LIST.map(
-        (c) => `
-      <button type="button" class="char-card ${c.id === selected ? 'selected' : ''}" id="btn-p${player}-${c.id}">
+    const escHtml = (s: string) =>
+      s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const customs = loadCustomFighters();
+    const renderCards = (player: 1 | 2, selected: CharacterId) => {
+      const sel = player === 1 ? this.customP1 : this.customP2;
+      return (
+        CHARACTER_LIST.map(
+          (c) => `
+      <button type="button" class="char-card ${c.id === selected && !sel ? 'selected' : ''}" id="btn-p${player}-${c.id}">
         <span class="char-card-name">${c.name}</span>
         <span class="char-card-arch">${c.archetype}</span>
       </button>`
-      ).join('');
+        ).join('') +
+        customs
+          .map(
+            (f) => `
+      <button type="button" class="char-card custom ${sel?.id === f.id ? 'selected' : ''}" id="btn-p${player}-custom-${f.id}">
+        <span class="char-card-name"><img src="${f.faceDataUrl}" alt="" width="22" height="22" style="border-radius:50%;vertical-align:middle;margin-right:6px" />${escHtml(f.displayName)}</span>
+        <span class="char-card-arch">${getCharacterDef(f.baseCharacterId).name} · własny</span>
+      </button>`
+          )
+          .join('')
+      );
+    };
 
     this.charSelectEl.innerHTML = `
       <div class="char-select-panel">
         <div class="panel-header-row">
           <h2 class="panel-title">WYBÓR POSTACI — ${modeTitle}</h2>
-          <button type="button" class="compact-btn" id="btn-charselect-back">WRÓĆ</button>
+          <div class="fs-row">
+            <button type="button" class="compact-btn" id="btn-open-face-studio">FACE STUDIO</button>
+            <button type="button" class="compact-btn" id="btn-charselect-back">WRÓĆ</button>
+          </div>
         </div>
 
         <div class="char-select-grid">
@@ -219,18 +295,33 @@ export class MenuController {
       </div>
     `;
 
+    const preview = () =>
+      this.callbacks.onSelectPreviewChars(
+        this.selectedP1,
+        this.selectedP2,
+        this.customP1 ? profileToAppearance(this.customP1) : null,
+        this.customP2 ? profileToAppearance(this.customP2) : null
+      );
     for (const c of CHARACTER_LIST) {
-      this.charSelectEl.querySelector(`#btn-p1-${c.id}`)?.addEventListener('click', () => {
-        this.selectedP1 = c.id;
-        this.callbacks.onSelectPreviewChars(this.selectedP1, this.selectedP2);
-        this.renderCharSelect();
-      });
-      this.charSelectEl.querySelector(`#btn-p2-${c.id}`)?.addEventListener('click', () => {
-        this.selectedP2 = c.id;
-        this.callbacks.onSelectPreviewChars(this.selectedP1, this.selectedP2);
-        this.renderCharSelect();
-      });
+      for (const pl of [1, 2] as const) {
+        this.charSelectEl.querySelector(`#btn-p${pl}-${c.id}`)?.addEventListener('click', () => {
+          if (pl === 1) { this.selectedP1 = c.id; this.customP1 = null; }
+          else { this.selectedP2 = c.id; this.customP2 = null; }
+          preview();
+          this.renderCharSelect();
+        });
+      }
     }
+    for (const f of customs) {
+      for (const pl of [1, 2] as const) {
+        this.charSelectEl.querySelector(`#btn-p${pl}-custom-${f.id}`)?.addEventListener('click', () => {
+          this.applyCustom(pl, f);
+        });
+      }
+    }
+    this.charSelectEl.querySelector('#btn-open-face-studio')?.addEventListener('click', () => {
+      this.callbacks.onOpenFaceStudio();
+    });
 
     const diffSelect = this.charSelectEl.querySelector('#select-ai-difficulty') as HTMLSelectElement | null;
     diffSelect?.addEventListener('change', () => {
@@ -247,7 +338,9 @@ export class MenuController {
         this.selectedP1,
         this.selectedP2,
         this.selectedMode,
-        this.selectedDiff
+        this.selectedDiff,
+        this.customP1 ? profileToAppearance(this.customP1) : null,
+        this.customP2 ? profileToAppearance(this.customP2) : null
       );
     });
   }

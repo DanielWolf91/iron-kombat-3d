@@ -11,7 +11,8 @@ import {
   Vector3
 } from '@babylonjs/core';
 import { CRIMSON_SANCTUM } from '../data/arenas/crimsonSanctum.ts';
-import type { CombatEvent, MatchSnapshot } from '../engine/types.ts';
+import type { CombatEvent, FighterAppearance, MatchSnapshot } from '../engine/types.ts';
+import { bindToonCamera } from './ToonMaterial.ts';
 import { buildCrimsonSanctumArena } from './ArenaBuilder.ts';
 import type { ArenaRefs } from './ArenaBuilder.ts';
 import { FighterRig } from './FighterRig.ts';
@@ -75,6 +76,7 @@ export class SceneManager {
     });
     glow.intensity = 0.65;
 
+    bindToonCamera(this.scene);
     this.arena = buildCrimsonSanctumArena(this.scene, shadowGenerator);
     this.p1Rig = new FighterRig(1, 'kaze', this.scene, shadowGenerator);
     this.p2Rig = new FighterRig(2, 'vex', this.scene, shadowGenerator);
@@ -186,6 +188,11 @@ export class SceneManager {
 
     this.camera.position.copyFrom(this.camPos).addInPlace(shakeOffset);
     this.camera.setTarget(this.camTarget.clone().addInPlace(shakeOffset.scale(0.4)));
+  }
+
+  setAppearances(p1: FighterAppearance | null, p2: FighterAppearance | null): void {
+    this.p1Rig.setAppearance(p1);
+    this.p2Rig.setAppearance(p2);
   }
 
   dispose(): void {

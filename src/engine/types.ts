@@ -29,7 +29,21 @@ export type HitHeight = 'HIGH' | 'MID' | 'LOW' | 'THROW' | 'UNBLOCKABLE';
 
 export type MoveCategory = 'NORMAL' | 'SPECIAL' | 'EX' | 'THROW' | 'SUPER' | 'FINISHER';
 
-export type CharacterId = 'kaze' | 'vex';
+export type CharacterId = 'kaze' | 'vex' | 'marcus';
+
+export type HairStyle = 'SPIKY' | 'SLICK' | 'PONYTAIL' | 'BALD' | 'MASKED';
+
+export type AuraColorId = 'crimson' | 'gold' | 'cyan' | 'emerald';
+
+export interface FighterAppearance {
+  displayName?: string;
+  faceDataUrl?: string;
+  hairStyle?: HairStyle;
+  headband?: boolean;
+  glasses?: boolean;
+  beard?: boolean;
+  auraColor?: AuraColorId;
+}
 
 export type GameMode = 'VS_AI' | 'LOCAL_2P' | 'TRAINING';
 
