@@ -354,10 +354,10 @@ export class FighterRig {
     for (const sk of inst.skeletons) this.disposableNodes.push(sk);
     for (const ag of inst.animationGroups) ag.dispose();
 
-    // Normalize custom .glb / .vrm height & grounding if needed
+    // Normalize .glb / .vrm height & grounding so every fighter stands cleanly on the arena floor
     this.modelPivot.scaling.setAll(1);
     this.modelPivot.position.set(0, 0, 0);
-    if (customUrl && loadedMeshes.length > 0) {
+    if (loadedMeshes.length > 0) {
       let minY = Infinity;
       let maxY = -Infinity;
       this.root.computeWorldMatrix(true);
@@ -369,16 +369,13 @@ export class FighterRig {
       }
       const h = maxY - minY;
       if (h > 0.05 && isFinite(h)) {
-        const s = 1.80 / h;
+        const s = 1.78 / h;
         this.modelPivot.scaling.setAll(s);
         this.modelPivot.position.y = -minY * s;
       }
-      this.armDropAngle = 0.25;
-    } else {
-      this.armDropAngle = 0.76;
     }
 
-    const toon = convertGlbMaterialsToToon(loadedMeshes, this.scene, 0.015);
+    const toon = convertGlbMaterialsToToon(loadedMeshes, this.scene, 0.010);
     this.faceMat = toon.faceMat;
     this.defaultFaceTex = (toon.faceMat?.diffuseTexture as Texture) ?? null;
     this.instanceMaterials = toon.materials;
@@ -401,6 +398,19 @@ export class FighterRig {
     addNode(gltfRoot);
     for (const sk of inst.skeletons) {
       for (const b of sk.bones) addNode(b.getTransformNode());
+    }
+
+    // Detect VRM / VRoid J_Bip T-pose rigs (face -Z in glTF -> -90° Y faces +X in Babylon)
+    const isVroid = allNodes.some((n) => normName(n.name).includes('j_bip_'));
+    if (isVroid) {
+      this.modelPivot.rotation.y = -Math.PI / 2;
+      this.armDropAngle = 1.38;
+    } else if (customUrl) {
+      this.modelPivot.rotation.y = Math.PI / 2;
+      this.armDropAngle = 0.25;
+    } else {
+      this.modelPivot.rotation.y = Math.PI / 2;
+      this.armDropAngle = 0.76;
     }
 
     // Capture rest quaternions inside this.root space cleanly at zero root rotation

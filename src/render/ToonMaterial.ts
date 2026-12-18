@@ -199,7 +199,7 @@ export interface ConvertedToonResult {
 export function convertGlbMaterialsToToon(
   meshes: AbstractMesh[],
   scene: Scene,
-  outlineWidth = 0.015
+  outlineWidth = 0.010
 ): ConvertedToonResult {
   const matCache = new Map<string, StandardMaterial>();
   let faceMat: StandardMaterial | null = null;
@@ -208,8 +208,20 @@ export function convertGlbMaterialsToToon(
   for (const mesh of meshes) {
     if (!mesh.material || mesh.getTotalVertices() === 0) continue;
     const orig = mesh.material;
-    let std = matCache.get(orig.uniqueId.toString());
+    const origNameLower = orig.name.toLowerCase();
+    const isFacialOverlay =
+      origNameLower.includes('eyeline') ||
+      origNameLower.includes('eyelash') ||
+      origNameLower.includes('eyebrow') ||
+      origNameLower.includes('facebrow') ||
+      origNameLower.includes('eyehighlight') ||
+      origNameLower.includes('eyeiris') ||
+      origNameLower.includes('eyewhite') ||
+      origNameLower.includes('eyeextra') ||
+      origNameLower.includes('facemouth');
+    const isHair = origNameLower.includes('hair');
 
+    let std = matCache.get(orig.uniqueId.toString());
     if (!std) {
       if (orig instanceof StandardMaterial) {
         std = orig;
@@ -222,26 +234,63 @@ export function convertGlbMaterialsToToon(
           std.diffuseTexture = orig.albedoTexture;
           std.diffuseColor = orig.albedoColor ? orig.albedoColor.clone() : Color3.White();
           if (orig.opacityTexture) std.opacityTexture = orig.opacityTexture;
+          if (orig.alphaCutOff > 0 && std.diffuseTexture) {
+            std.diffuseTexture.hasAlpha = true;
+            std.useAlphaFromDiffuseTexture = true;
+            std.alphaCutOff = orig.alphaCutOff;
+          } else if (
+            isFacialOverlay ||
+            orig.transparencyMode === PBRMaterial.PBRMATERIAL_ALPHABLEND ||
+            orig.transparencyMode === PBRMaterial.PBRMATERIAL_ALPHATEST
+          ) {
+            if (std.diffuseTexture) {
+              std.diffuseTexture.hasAlpha = true;
+              std.useAlphaFromDiffuseTexture = true;
+            }
+            if (orig.transparencyMode === PBRMaterial.PBRMATERIAL_ALPHATEST) {
+              std.alphaCutOff = orig.alphaCutOff || 0.35;
+            }
+          }
+          if (orig.backFaceCulling === false || isHair || isFacialOverlay) {
+            std.backFaceCulling = false;
+          } else {
+            std.backFaceCulling = true;
+          }
         } else {
           std.diffuseColor = Color3.White();
+          std.backFaceCulling = true;
         }
         std.specularColor = Color3.Black();
         std.ambientColor = Color3.Black();
-        std.backFaceCulling = true;
-        new ToonCelPlugin(std).markAllDefinesAsDirty();
+        // Keep eyes/lashes crisp and bright without dark cel bands cutting across pupils
+        if (!isFacialOverlay) {
+          new ToonCelPlugin(std).markAllDefinesAsDirty();
+        } else {
+          std.emissiveColor = new Color3(0.35, 0.35, 0.35);
+          std.disableLighting = true;
+        }
         orig.dispose(false, false);
       }
       matCache.set(orig.uniqueId.toString(), std);
       materials.push(std);
-      if (orig.name.includes('Mat_Face') || orig.name.toLowerCase().includes('face')) {
+      if (
+        orig.name.includes('Mat_Face') ||
+        (origNameLower.includes('face') && !isFacialOverlay && origNameLower.includes('skin'))
+      ) {
+        faceMat = std;
+      } else if (!faceMat && origNameLower.includes('face') && !isFacialOverlay) {
         faceMat = std;
       }
     }
 
     mesh.material = std;
     const isThin = mesh.name.includes('Acc_Glasses');
-    if (isThin) {
+    if (isFacialOverlay) {
+      mesh.renderOutline = false;
+    } else if (isThin) {
       applyInkOutline(mesh, 0.004, '#05060a');
+    } else if (isHair) {
+      applyInkOutline(mesh, outlineWidth * 0.55, '#05060a');
     } else {
       applyInkOutline(mesh, outlineWidth, '#05060a');
     }
