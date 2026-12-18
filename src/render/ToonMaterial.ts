@@ -179,11 +179,12 @@ export class ToonCelPlugin extends MaterialPluginBase {
       CUSTOM_FRAGMENT_BEFORE_FOG: `#ifdef TOON_CEL
         vec3 ikBaseCol = baseColor.rgb * diffuseColor;
         float ikDot = dot(normalize(normalW), normalize(vec3(0.32, 0.86, -0.48)));
-        float ikBand = ikDot > 0.30 ? 1.0 : (ikDot > -0.15 ? 0.70 : 0.44);
-        vec3 ikShadowTint = mix(vec3(0.75, 0.71, 0.88), vec3(1.0), smoothstep(0.40, 1.0, ikBand));
-        float ikInkMask = smoothstep(0.10, 0.22, max(ikBaseCol.r, max(ikBaseCol.g, ikBaseCol.b)));
-        float ikRim = smoothstep(0.64, 0.69, 1.0 - max(dot(normalize(normalW), viewDirectionW), 0.0)) * clamp(ikDot + 0.55, 0.0, 1.0);
-        color.rgb = ikBaseCol * ikBand * ikShadowTint + vec3(1.0, 0.90, 0.78) * ikRim * 0.42 * ikInkMask;
+        float ikBand = ikDot > 0.34 ? 1.06 : (ikDot > -0.06 ? 0.72 : 0.42);
+        vec3 ikShadowTint = mix(vec3(0.70, 0.66, 0.90), vec3(1.02, 1.0, 0.98), smoothstep(0.45, 1.0, ikBand));
+        float ikInkMask = smoothstep(0.11, 0.24, max(ikBaseCol.r, max(ikBaseCol.g, ikBaseCol.b)));
+        float ikRim = smoothstep(0.58, 0.63, 1.0 - max(dot(normalize(normalW), viewDirectionW), 0.0)) * clamp(ikDot + 0.65, 0.0, 1.0);
+        float ikSpec = smoothstep(0.86, 0.89, max(dot(normalize(normalW), normalize(vec3(0.32, 0.86, -0.48) + viewDirectionW)), 0.0));
+        color.rgb = ikBaseCol * ikBand * ikShadowTint + vec3(1.0, 0.92, 0.78) * (ikRim * 0.52 + ikSpec * 0.18) * ikInkMask;
       #endif`
     };
   }
@@ -198,7 +199,7 @@ export interface ConvertedToonResult {
 export function convertGlbMaterialsToToon(
   meshes: AbstractMesh[],
   scene: Scene,
-  outlineWidth = 0.011
+  outlineWidth = 0.015
 ): ConvertedToonResult {
   const matCache = new Map<string, StandardMaterial>();
   let faceMat: StandardMaterial | null = null;
@@ -240,9 +241,9 @@ export function convertGlbMaterialsToToon(
     mesh.material = std;
     const isThin = mesh.name.includes('Acc_Glasses');
     if (isThin) {
-      applyInkOutline(mesh, 0.004, '#08090d');
+      applyInkOutline(mesh, 0.004, '#05060a');
     } else {
-      applyInkOutline(mesh, outlineWidth, '#08090d');
+      applyInkOutline(mesh, outlineWidth, '#05060a');
     }
   }
 

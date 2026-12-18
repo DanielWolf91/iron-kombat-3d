@@ -378,7 +378,7 @@ export class FighterRig {
       this.armDropAngle = 0.76;
     }
 
-    const toon = convertGlbMaterialsToToon(loadedMeshes, this.scene, 0.011);
+    const toon = convertGlbMaterialsToToon(loadedMeshes, this.scene, 0.015);
     this.faceMat = toon.faceMat;
     this.defaultFaceTex = (toon.faceMat?.diffuseTexture as Texture) ?? null;
     this.instanceMaterials = toon.materials;
@@ -619,14 +619,16 @@ export class FighterRig {
     }
 
     if (fighter.state === 'ATTACK_STARTUP' || fighter.state === 'THROW_STARTUP') {
-      const t = Math.min(1, fighter.stateFrame / Math.max(1, move.startup));
+      const raw = Math.min(1, fighter.stateFrame / Math.max(1, move.startup));
+      const t = raw * raw; // Snappy ease-in anticipation wind-up
       return lerpPose(NEUTRAL_POSE, startupPose, t);
     }
     if (fighter.state === 'ATTACK_ACTIVE') {
-      const t = Math.min(1, fighter.stateFrame / Math.max(1, move.active));
-      return lerpPose(startupPose, activePose, Math.min(1, t * 2.2));
+      // Instant anime snap into key pose held sharply through active frames
+      return activePose;
     }
-    const t = Math.min(1, fighter.stateFrame / Math.max(1, move.recovery));
+    const raw = Math.min(1, fighter.stateFrame / Math.max(1, move.recovery));
+    const t = 1 - (1 - raw) * (1 - raw); // Crisp settle back to guard stance
     return lerpPose(activePose, NEUTRAL_POSE, t);
   }
 
@@ -641,44 +643,64 @@ export class FighterRig {
     const move = fighter.currentMoveId ? def.moves[fighter.currentMoveId] ?? null : null;
 
     let pose: PoseAngles = { ...NEUTRAL_POSE };
-    const breathe = Math.sin(clockSeconds * 5 + this.playerId) * 0.02;
+    const phase = clockSeconds * 6.2 + this.playerId * 1.4;
+    const breathe = Math.sin(phase) * 0.036;
+    const sway = Math.cos(phase * 0.5) * 0.06;
 
     switch (fighter.state) {
       case 'IDLE':
-        pose.pelvisY = NEUTRAL_POSE.pelvisY + breathe;
-        pose.lShoulderZ += breathe * 2;
-        pose.rShoulderZ -= breathe * 2;
+        // Energetic Dragon Ball fighting stance bob: knee flex, shoulder roll, guard pulse, counter-bob head
+        pose.pelvisY = NEUTRAL_POSE.pelvisY - 0.035 + breathe;
+        pose.torsoLeanZ = -0.14 + Math.sin(phase) * 0.045;
+        pose.torsoTwistY = -0.22 + sway;
+        pose.headNodZ = 0.08 - Math.sin(phase) * 0.04;
+        pose.lShoulderZ = 0.62 + breathe * 2.8;
+        pose.rShoulderZ = 0.44 - breathe * 2.4;
+        pose.lElbowZ = 1.42 - Math.sin(phase) * 0.08;
+        pose.rElbowZ = 1.56 + Math.sin(phase) * 0.08;
+        pose.lHipZ = 0.36 - breathe * 1.2;
+        pose.rHipZ = -0.34 + breathe * 1.2;
+        pose.lKneeZ = -0.46 + breathe * 1.6;
+        pose.rKneeZ = -0.38 + breathe * 1.6;
         break;
       case 'WALK_FORWARD':
       case 'WALK_BACKWARD': {
-        const stride = Math.sin(clockSeconds * 13) * 0.55;
-        pose.pelvisY = 0.92 + Math.abs(Math.cos(clockSeconds * 13)) * 0.04;
+        const stride = Math.sin(clockSeconds * 15) * 0.68;
+        pose.pelvisY = 0.90 + Math.abs(Math.cos(clockSeconds * 15)) * 0.055;
         pose.lHipZ = stride;
         pose.rHipZ = -stride;
-        pose.lKneeZ = -0.35 - Math.max(0, stride) * 0.4;
-        pose.rKneeZ = -0.35 - Math.max(0, -stride) * 0.4;
-        pose.torsoLeanZ = fighter.state === 'WALK_FORWARD' ? -0.18 : 0.06;
+        pose.lKneeZ = -0.42 - Math.max(0, stride) * 0.48;
+        pose.rKneeZ = -0.42 - Math.max(0, -stride) * 0.48;
+        pose.torsoLeanZ = fighter.state === 'WALK_FORWARD' ? -0.26 : 0.12;
+        pose.torsoTwistY = -stride * 0.28;
+        pose.lShoulderZ = 0.55 - stride * 0.35;
+        pose.rShoulderZ = 0.50 + stride * 0.35;
         break;
       }
       case 'DASH':
       case 'BACKDASH':
-        pose.pelvisY = 0.86;
-        pose.torsoLeanZ = fighter.state === 'DASH' ? -0.38 : 0.25;
-        pose.lHipZ = 0.55;
-        pose.rHipZ = -0.55;
+        pose.pelvisY = 0.80;
+        pose.torsoLeanZ = fighter.state === 'DASH' ? -0.58 : 0.36;
+        pose.headNodZ = fighter.state === 'DASH' ? 0.35 : -0.18;
+        pose.lHipZ = fighter.state === 'DASH' ? 0.72 : -0.55;
+        pose.rHipZ = fighter.state === 'DASH' ? -0.78 : 0.55;
+        pose.lKneeZ = -0.65;
+        pose.rKneeZ = -0.25;
+        pose.lShoulderZ = -0.65;
+        pose.rShoulderZ = -0.45;
         break;
       case 'SIDESTEP':
-        pose.pelvisY = 0.88;
-        pose.torsoLeanZ = -0.22;
-        pose.torsoTwistY = fighter.sidestepDir * 0.65;
+        pose.pelvisY = 0.85;
+        pose.torsoLeanZ = -0.28;
+        pose.torsoTwistY = fighter.sidestepDir * 0.78;
         break;
       case 'CROUCH':
-        pose.pelvisY = 0.56;
-        pose.torsoLeanZ = -0.3;
-        pose.lHipZ = 0.95;
-        pose.lKneeZ = -1.65;
-        pose.rHipZ = 0.7;
-        pose.rKneeZ = -1.55;
+        pose.pelvisY = 0.54;
+        pose.torsoLeanZ = -0.34;
+        pose.lHipZ = 1.02;
+        pose.lKneeZ = -1.72;
+        pose.rHipZ = 0.76;
+        pose.rKneeZ = -1.62;
         break;
       case 'BLOCK_HIGH':
         pose.pelvisY = 0.9;

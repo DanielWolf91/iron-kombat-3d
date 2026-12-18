@@ -144,24 +144,34 @@ def add_curved_hair_blade(
         up = Vector((0, 0, 1)) if abs(tan.z) < 0.9 else Vector((0, 1, 0))
         side = tan.cross(up).normalized()
         out = side.cross(tan).normalized()
+        # Crisp 6-point faceted DBZ hair lock cross-section (sharp front & back ridges)
         ring = [
             bm.verts.new(pos + side * w),
+            bm.verts.new(pos + side * (w * 0.45) + out * (th * 0.65)),
             bm.verts.new(pos + out * th),
+            bm.verts.new(pos - side * (w * 0.45) + out * (th * 0.65)),
             bm.verts.new(pos - side * w),
-            bm.verts.new(pos - out * (th * 0.7)),
+            bm.verts.new(pos - out * (th * 0.65)),
         ]
         rings.append(ring)
 
     for r in range(n - 1):
         va = v0 + (r / (n - 1)) * (v1 - v0)
         vb = v0 + ((r + 1) / (n - 1)) * (v1 - v0)
-        for i in range(4):
-            inext = (i + 1) % 4
+        for i in range(6):
+            inext = (i + 1) % 6
             f = bm.faces.new((rings[r][i], rings[r][inext], rings[r + 1][inext], rings[r + 1][i]))
             f.smooth = True
             f.material_index = mat_idx
-            for loop, uv in zip(f.loops, [(u0, va), (u1, va), (u1, vb), (u0, vb)]):
+            ua = u0 + (i / 6) * (u1 - u0)
+            ub = u0 + ((i + 1) / 6) * (u1 - u0)
+            for loop, uv in zip(f.loops, [(ua, va), (ub, va), (ub, vb), (ua, vb)]):
                 loop[uv_layer].uv = uv
+    # Cap tip sharply
+    f_tip = bm.faces.new(rings[-1])
+    f_tip.material_index = mat_idx
+    for loop in f_tip.loops:
+        loop[uv_layer].uv = (0.5 * (u0 + u1), v1)
 
 
 def add_sculpted_head_and_ears(bm, uv_layer, region_layer, mat_face: int, region_head: int):
@@ -337,97 +347,98 @@ def build_fighter_mesh(char_id: str, mat_body, mat_face):
             return dx, dy, dz
         return fn
 
-    # Continuous pelvis bridge + waist + athletic V-taper chest + trapezius base
-    bulge = 0.028 if char_id == "kaze" else 0.032 if char_id == "vex" else 0.018
+    # Continuous pelvis bridge + narrow waist + heroic DBZ V-taper chest + thick traps
+    bulge = 0.036 if char_id == "kaze" else 0.040 if char_id == "vex" else 0.026
     p_uv_rect = (0.00, 0.00, 0.50, 0.42)
     pelvis_rings = [
-        (Vector((0, 0.00, 0.77)), 0.112, 0.092, None),
-        (Vector((0, 0.00, 0.85)), 0.156, 0.112, None),
-        (Vector((0, 0.00, 0.945)), 0.160, 0.112, None),
+        (Vector((0, 0.00, 0.77)), 0.122, 0.098, None),
+        (Vector((0, 0.00, 0.86)), 0.162, 0.118, None),
+        (Vector((0, 0.00, 0.945)), 0.154, 0.114, None),
     ]
     add_loft(bm, uv_layer, reg_layer, 0, pelvis_rings, p_uv_rect, 0, n_seg=22, cap_bottom=True)
 
     t_rings = [
-        (Vector((0, 0.00, 0.94)), 0.160, 0.112, None),
-        (Vector((0, 0.00, 1.02)), 0.152, 0.106, None),
-        (Vector((0, 0.00, 1.14)), 0.176, 0.118, torso_deform(bulge * 0.3)),
-        (Vector((0, -0.005, 1.26)), 0.208, 0.132, torso_deform(bulge)),
-        (Vector((0, -0.005, 1.37)), 0.214, 0.126, torso_deform(bulge)),
-        (Vector((0, 0.00, 1.425)), 0.155, 0.098, None),
-        (Vector((0, 0.005, 1.445)), 0.080, 0.074, None),
+        (Vector((0, 0.00, 0.94)), 0.152, 0.112, None),
+        (Vector((0, 0.00, 1.03)), 0.138, 0.104, None),                     # Tight heroic V-waist
+        (Vector((0, 0.00, 1.15)), 0.192, 0.124, torso_deform(bulge * 0.45)),
+        (Vector((0, -0.008, 1.27)), 0.236, 0.144, torso_deform(bulge)),    # Broad sculpted pecs/lats
+        (Vector((0, -0.006, 1.375)), 0.242, 0.136, torso_deform(bulge)),   # Heroic shoulder span
+        (Vector((0, 0.00, 1.430)), 0.172, 0.106, None),                    # Thick trapezius slope
+        (Vector((0, 0.005, 1.452)), 0.088, 0.078, None),
     ]
     add_loft(bm, uv_layer, reg_layer, 0, t_rings, (0.00, 0.50, 0.50, 1.00), 0, n_seg=24, cap_bottom=True)
 
-    # Belt / Obi at waist (Z=0.94..1.01)
-    belt_rx = 0.166 if char_id != "marcus" else 0.164
+    # Belt / Obi at waist (Z=0.94..1.02)
+    belt_rx = 0.160 if char_id != "marcus" else 0.158
     belt_rings = [
-        (Vector((0, 0.00, 0.935)), belt_rx, 0.116, None),
-        (Vector((0, -0.002, 0.975)), belt_rx + 0.006, 0.120, None),
-        (Vector((0, 0.00, 1.015)), belt_rx * 0.97, 0.112, None),
+        (Vector((0, 0.00, 0.935)), belt_rx, 0.118, None),
+        (Vector((0, -0.002, 0.978)), belt_rx + 0.010, 0.124, None),
+        (Vector((0, 0.00, 1.020)), belt_rx * 0.96, 0.114, None),
     ]
     add_loft(bm, uv_layer, reg_layer, 0, belt_rings, (0.00, 0.42, 0.50, 0.50), 0, n_seg=24, cap_bottom=True, cap_top=True)
 
     # Character-specific sculpted 3D outfit layers
     if char_id == "kaze":
-        for sx, tilt in [(-0.025, -0.18), (0.025, 0.18)]:
+        for sx, tilt in [(-0.028, -0.22), (0.028, 0.22)]:
             tail = [
-                (Vector((sx + tilt * 0.22, -0.130, 0.72)), 0.032, 0.008, None),
-                (Vector((sx + tilt * 0.12, -0.135, 0.85)), 0.028, 0.010, None),
-                (Vector((sx, -0.126, 0.96)), 0.022, 0.012, None),
+                (Vector((sx + tilt * 0.26, -0.134, 0.70)), 0.036, 0.010, None),
+                (Vector((sx + tilt * 0.14, -0.140, 0.85)), 0.030, 0.012, None),
+                (Vector((sx, -0.130, 0.97)), 0.024, 0.013, None),
             ]
             add_loft(bm, uv_layer, reg_layer, 0, tail, (0.00, 0.42, 0.50, 0.50), 0, n_seg=8, front_back_split=False, cap_bottom=True, cap_top=True)
-        # Flared gi lower tunic draping organically below obi belt over hips
+        # Flared gi lower tunic draping below obi belt over hips
         skirt = [
-            (Vector((0, 0.00, 0.78)), 0.194, 0.132, None),
-            (Vector((0, 0.00, 0.86)), 0.182, 0.126, None),
-            (Vector((0, 0.00, 0.95)), 0.166, 0.116, None),
+            (Vector((0, 0.00, 0.77)), 0.214, 0.142, None),
+            (Vector((0, 0.00, 0.86)), 0.194, 0.132, None),
+            (Vector((0, 0.00, 0.95)), 0.162, 0.118, None),
         ]
         add_loft(bm, uv_layer, reg_layer, 0, skirt, (0.00, 0.50, 0.50, 0.65), 0, n_seg=22)
     elif char_id == "vex":
         armor_rings = [
-            (Vector((0, -0.004, 1.01)), 0.158, 0.114, None),
-            (Vector((0, -0.008, 1.23)), 0.210, 0.138, torso_deform(0.024)),
-            (Vector((0, -0.008, 1.38)), 0.214, 0.132, None),
+            (Vector((0, -0.005, 1.015)), 0.148, 0.112, None),
+            (Vector((0, -0.010, 1.24)), 0.238, 0.150, torso_deform(0.030)),
+            (Vector((0, -0.010, 1.385)), 0.242, 0.142, None),
         ]
         add_loft(bm, uv_layer, reg_layer, 0, armor_rings, (0.00, 0.50, 0.50, 0.99), 0, n_seg=24, cap_bottom=True, cap_top=True)
         for side in (-1, 1):
+            # Sculpted flared Saiyan shoulder pauldrons
             pad = [
-                (Vector((side * 0.215, 0.0, 1.385)), 0.036, 0.078, None),
-                (Vector((side * 0.170, 0.0, 1.425)), 0.048, 0.086, None),
+                (Vector((side * 0.245, 0.0, 1.392)), 0.048, 0.088, None),
+                (Vector((side * 0.188, 0.0, 1.438)), 0.062, 0.096, None),
             ]
             add_loft(bm, uv_layer, reg_layer, 0, pad, (0.03, 0.91, 0.08, 0.98), 0, n_seg=12, front_back_split=False, cap_bottom=True, cap_top=True)
     else:
-        # MARCUS: Sleek flat-contoured open blazer jacket wrapping back + sides without cylinder bulges + thin crisp red tie
+        # MARCUS: Trunks-inspired broad cropped anime jacket + flared collar + crisp red tie
         for side in (-1, 1):
             flap = [
-                (Vector((side * 0.138, -0.046, 1.025)), 0.056, 0.082, None),
-                (Vector((side * 0.146, -0.048, 1.200)), 0.064, 0.092, None),
-                (Vector((side * 0.152, -0.044, 1.380)), 0.068, 0.090, None),
+                (Vector((side * 0.152, -0.052, 1.028)), 0.064, 0.088, None),
+                (Vector((side * 0.162, -0.054, 1.210)), 0.074, 0.098, None),
+                (Vector((side * 0.168, -0.050, 1.385)), 0.078, 0.096, None),
             ]
             add_loft(bm, uv_layer, reg_layer, 0, flap, (0.01, 0.52, 0.06, 0.98), 0, n_seg=14, front_back_split=False, cap_bottom=True, cap_top=True)
         j_back = [
-            (Vector((0, 0.044, 1.018)), 0.158, 0.080, None),
-            (Vector((0, 0.040, 1.200)), 0.198, 0.092, None),
-            (Vector((0, 0.034, 1.380)), 0.206, 0.090, None),
-            (Vector((0, 0.018, 1.455)), 0.102, 0.082, None),
+            (Vector((0, 0.046, 1.018)), 0.156, 0.084, None),
+            (Vector((0, 0.042, 1.210)), 0.222, 0.098, None),
+            (Vector((0, 0.036, 1.385)), 0.232, 0.096, None),
+            (Vector((0, 0.016, 1.470)), 0.118, 0.090, None),
         ]
         add_loft(bm, uv_layer, reg_layer, 0, j_back, (0.26, 0.52, 0.49, 0.99), 0, n_seg=16, front_back_split=False, cap_bottom=True, cap_top=False)
         tie_rings = [
-            (Vector((0.004, -0.120, 1.055)), 0.004, 0.004, None),
-            (Vector((0.003, -0.128, 1.13)), 0.025, 0.005, None),
-            (Vector((0, -0.140, 1.28)), 0.020, 0.006, None),
-            (Vector((0, -0.118, 1.40)), 0.018, 0.008, None),
+            (Vector((0.004, -0.128, 1.055)), 0.005, 0.005, None),
+            (Vector((0.003, -0.136, 1.135)), 0.028, 0.006, None),
+            (Vector((0, -0.148, 1.29)), 0.022, 0.007, None),
+            (Vector((0, -0.124, 1.41)), 0.020, 0.009, None),
         ]
         add_loft(bm, uv_layer, reg_layer, 0, tie_rings, (0.114, 0.56, 0.136, 0.93), 0, n_seg=8, front_back_split=False, cap_bottom=True, cap_top=True)
 
     # 2. Sculpted Head + Ears
     add_sculpted_head_and_ears(bm, uv_layer, reg_layer, 1, 1)
 
-    # 3. Sculpted Muscular Arms + Hands (ALL rings oriented cleanly around arm_dir -> zero shoulder corner spikes!)
+    # 3. Sculpted Heroic Muscular Arms + Hands (wider deltoids & fuller biceps!)
     for side in (1, -1):
         arm_reg = 2 if side == 1 else 3
         hand_reg = 4 if side == 1 else 5
-        sh = Vector((side * 0.195, 0.0, 1.355))
+        sh = Vector((side * 0.228, 0.0, 1.360))
         arm_dir = Vector((side * 0.72, -0.06, -0.69)).normalized()
         el = sh + arm_dir * 0.255
         wr = el + arm_dir * 0.235
@@ -440,36 +451,36 @@ def build_fighter_mesh(char_id: str, mat_body, mat_face):
                 return p_local.x, p_local.y, p_local.z
             return (center, rad, rad, deform)
 
-        sh_in = sh - arm_dir * 0.055
+        sh_in = sh - arm_dir * 0.062
         if char_id == "marcus":
             arings = [
-                arm_ring_pt(sh_in, 0.058),
-                arm_ring_pt(sh + arm_dir * 0.02, 0.072),
-                arm_ring_pt(sh + arm_dir * 0.14, 0.066),
-                arm_ring_pt(sh + arm_dir * 0.21, 0.070),
-                arm_ring_pt(el, 0.052),
-                arm_ring_pt(el + arm_dir * 0.07, 0.054, 0.008),
-                arm_ring_pt(wr, 0.036),
+                arm_ring_pt(sh_in, 0.068),
+                arm_ring_pt(sh + arm_dir * 0.02, 0.088, 0.010),
+                arm_ring_pt(sh + arm_dir * 0.14, 0.078, 0.010),
+                arm_ring_pt(sh + arm_dir * 0.21, 0.080),
+                arm_ring_pt(el, 0.058),
+                arm_ring_pt(el + arm_dir * 0.07, 0.062, 0.010),
+                arm_ring_pt(wr, 0.042),
             ]
         elif char_id == "vex":
             arings = [
-                arm_ring_pt(sh_in, 0.055),
-                arm_ring_pt(sh + arm_dir * 0.02, 0.068, 0.008),
-                arm_ring_pt(sh + arm_dir * 0.14, 0.056, 0.006),
-                arm_ring_pt(el, 0.046),
-                arm_ring_pt(el + arm_dir * 0.06, 0.056),
-                arm_ring_pt(el + arm_dir * 0.15, 0.050),
-                arm_ring_pt(wr, 0.042),
+                arm_ring_pt(sh_in, 0.066),
+                arm_ring_pt(sh + arm_dir * 0.02, 0.086, 0.014),
+                arm_ring_pt(sh + arm_dir * 0.14, 0.070, 0.012),
+                arm_ring_pt(el, 0.052),
+                arm_ring_pt(el + arm_dir * 0.06, 0.064, 0.008),
+                arm_ring_pt(el + arm_dir * 0.15, 0.056),
+                arm_ring_pt(wr, 0.046),
             ]
         else:
             arings = [
-                arm_ring_pt(sh_in, 0.058),
-                arm_ring_pt(sh + arm_dir * 0.02, 0.074, 0.012),
-                arm_ring_pt(sh + arm_dir * 0.14, 0.060, 0.008),
-                arm_ring_pt(el, 0.047),
-                arm_ring_pt(el + arm_dir * 0.07, 0.055, 0.007),
-                arm_ring_pt(el + arm_dir * 0.16, 0.048),
-                arm_ring_pt(wr, 0.040),
+                arm_ring_pt(sh_in, 0.070),
+                arm_ring_pt(sh + arm_dir * 0.02, 0.092, 0.018),
+                arm_ring_pt(sh + arm_dir * 0.14, 0.076, 0.015),
+                arm_ring_pt(el, 0.055),
+                arm_ring_pt(el + arm_dir * 0.07, 0.066, 0.012),
+                arm_ring_pt(el + arm_dir * 0.16, 0.056),
+                arm_ring_pt(wr, 0.045),
             ]
 
         add_loft(
@@ -482,39 +493,39 @@ def build_fighter_mesh(char_id: str, mat_body, mat_face):
             (0.75, 0.50, 1.00, 1.00), hand_reg
         )
 
-    # 4. Sculpted Legs / Baggy Pants & Forward-Shaped Boots (tapered upper thighs tucked cleanly into pelvis!)
+    # 4. Sculpted Legs / Billowing DBZ Pants & Forward-Shaped Boots
     for side in (1, -1):
         leg_reg = 6 if side == 1 else 7
-        hx = side * 0.095
-        fx = side * 0.112
+        hx = side * 0.100
+        fx = side * 0.120
         if char_id == "kaze":
             boot_top_z = 0.39
             leg_rings = [
-                (Vector((fx, 0.00, 0.34)), 0.062, 0.066, None),
-                (Vector((hx * 1.12, 0.003, 0.42)), 0.098, 0.096, None),
-                (Vector((hx * 1.09, -0.007, 0.54)), 0.114, 0.110, None),
-                (Vector((hx * 1.06, 0.002, 0.67)), 0.106, 0.104, None),
-                (Vector((hx * 1.02, -0.004, 0.80)), 0.110, 0.108, None),
-                (Vector((hx * 0.88, 0.00, 0.93)), 0.088, 0.092, None),
+                (Vector((fx, 0.00, 0.34)), 0.066, 0.070, None),
+                (Vector((hx * 1.16, 0.004, 0.42)), 0.118, 0.112, None),
+                (Vector((hx * 1.12, -0.008, 0.54)), 0.132, 0.126, None),
+                (Vector((hx * 1.08, 0.002, 0.67)), 0.122, 0.118, None),
+                (Vector((hx * 1.04, -0.004, 0.80)), 0.120, 0.116, None),
+                (Vector((hx * 0.88, 0.00, 0.93)), 0.094, 0.098, None),
             ]
         elif char_id == "marcus":
-            boot_top_z = 0.12
+            boot_top_z = 0.16
             leg_rings = [
-                (Vector((fx, 0.00, 0.09)), 0.070, 0.074, None),
-                (Vector((fx, 0.00, 0.18)), 0.088, 0.088, None),
-                (Vector((hx * 1.10, -0.006, 0.36)), 0.102, 0.100, None),
-                (Vector((hx * 1.07, 0.00, 0.55)), 0.098, 0.096, None),
-                (Vector((hx * 1.02, -0.004, 0.76)), 0.104, 0.102, None),
-                (Vector((hx * 0.88, 0.00, 0.93)), 0.088, 0.092, None),
+                (Vector((fx, 0.00, 0.11)), 0.072, 0.076, None),
+                (Vector((fx, 0.00, 0.20)), 0.108, 0.104, None),
+                (Vector((hx * 1.12, -0.006, 0.38)), 0.122, 0.118, None),
+                (Vector((hx * 1.08, 0.00, 0.56)), 0.116, 0.112, None),
+                (Vector((hx * 1.04, -0.004, 0.77)), 0.114, 0.110, None),
+                (Vector((hx * 0.88, 0.00, 0.93)), 0.092, 0.096, None),
             ]
         else:
             boot_top_z = 0.44
             leg_rings = [
-                (Vector((fx, 0.00, 0.40)), 0.056, 0.060, None),
-                (Vector((hx * 1.08, -0.005, 0.51)), 0.062, 0.066, None),
-                (Vector((hx * 1.05, -0.004, 0.62)), 0.076, 0.080, None),
-                (Vector((hx * 1.02, -0.008, 0.78)), 0.090, 0.092, None),
-                (Vector((hx * 0.88, 0.00, 0.93)), 0.084, 0.088, None),
+                (Vector((fx, 0.00, 0.40)), 0.062, 0.066, None),
+                (Vector((hx * 1.10, -0.006, 0.51)), 0.074, 0.078, None),
+                (Vector((hx * 1.06, -0.004, 0.63)), 0.088, 0.092, None),
+                (Vector((hx * 1.04, -0.008, 0.79)), 0.102, 0.104, None),
+                (Vector((hx * 0.88, 0.00, 0.93)), 0.090, 0.094, None),
             ]
 
         add_loft(
@@ -568,46 +579,62 @@ def create_accessory_obj(name: str, builder_fn, mat, armature_obj, head_bone="He
 
 
 def build_hair_spiky(bm, uv_layer, reg_layer):
+    # Full sculptural hair volume cap
     cap_rings = [
-        (Vector((0, 0.012, 1.665)), 0.091, 0.106, None),
-        (Vector((0, 0.010, 1.725)), 0.094, 0.112, None),
-        (Vector((0, 0.016, 1.785)), 0.072, 0.086, None),
-        (Vector((0, 0.018, 1.805)), 0.028, 0.032, None),
+        (Vector((0, 0.012, 1.660)), 0.095, 0.110, None),
+        (Vector((0, 0.008, 1.728)), 0.102, 0.120, None),
+        (Vector((0, 0.016, 1.792)), 0.084, 0.098, None),
+        (Vector((0, 0.018, 1.820)), 0.036, 0.042, None),
     ]
-    add_loft(bm, uv_layer, reg_layer, 0, cap_rings, (0.76, 0.24, 0.99, 0.48), 1, n_seg=18, front_back_split=False, cap_top=True)
+    add_loft(bm, uv_layer, reg_layer, 0, cap_rings, (0.76, 0.24, 0.99, 0.48), 1, n_seg=20, front_back_split=False, cap_top=True)
+
+    # Dense overlapping Dragon Ball Z upward/outward flame crown locks (balanced height, zero gaps!)
     spikes = [
-        [(Vector((0.0, 0.005, 1.76)), 0.074, 0.052), (Vector((-0.01, 0.02, 1.89)), 0.058, 0.040), (Vector((-0.02, 0.06, 2.02)), 0.007, 0.007)],
-        [(Vector((-0.045, 0.008, 1.75)), 0.068, 0.048), (Vector((-0.095, 0.03, 1.87)), 0.052, 0.035), (Vector((-0.145, 0.07, 1.98)), 0.007, 0.007)],
-        [(Vector((0.045, 0.008, 1.75)), 0.068, 0.048), (Vector((0.095, 0.03, 1.87)), 0.052, 0.035), (Vector((0.145, 0.07, 1.98)), 0.007, 0.007)],
-        [(Vector((-0.065, 0.012, 1.73)), 0.062, 0.045), (Vector((-0.145, 0.035, 1.81)), 0.044, 0.030), (Vector((-0.225, 0.06, 1.88)), 0.006, 0.006)],
-        [(Vector((0.065, 0.012, 1.73)), 0.062, 0.045), (Vector((0.145, 0.035, 1.81)), 0.044, 0.030), (Vector((0.225, 0.06, 1.88)), 0.006, 0.006)],
-        [(Vector((-0.072, 0.02, 1.68)), 0.054, 0.040), (Vector((-0.15, 0.045, 1.72)), 0.038, 0.028), (Vector((-0.215, 0.07, 1.75)), 0.006, 0.006)],
-        [(Vector((0.072, 0.02, 1.68)), 0.054, 0.040), (Vector((0.15, 0.045, 1.72)), 0.038, 0.028), (Vector((0.215, 0.07, 1.75)), 0.006, 0.006)],
-        [(Vector((-0.04, 0.07, 1.62)), 0.050, 0.034), (Vector((-0.10, 0.12, 1.58)), 0.032, 0.024), (Vector((-0.14, 0.16, 1.54)), 0.006, 0.006)],
-        [(Vector((0.04, 0.07, 1.62)), 0.050, 0.034), (Vector((0.10, 0.12, 1.58)), 0.032, 0.024), (Vector((0.14, 0.16, 1.54)), 0.006, 0.006)],
-        [(Vector((-0.055, -0.055, 1.745)), 0.032, 0.022), (Vector((-0.070, -0.092, 1.695)), 0.022, 0.015), (Vector((-0.062, -0.096, 1.648)), 0.004, 0.004)],
-        [(Vector((-0.018, -0.062, 1.755)), 0.030, 0.020), (Vector((-0.022, -0.098, 1.710)), 0.020, 0.014), (Vector((-0.015, -0.100, 1.675)), 0.004, 0.004)],
-        [(Vector((0.018, -0.062, 1.755)), 0.030, 0.020), (Vector((0.022, -0.098, 1.710)), 0.020, 0.014), (Vector((0.015, -0.100, 1.675)), 0.004, 0.004)],
-        [(Vector((0.055, -0.055, 1.745)), 0.032, 0.022), (Vector((0.070, -0.092, 1.695)), 0.022, 0.015), (Vector((0.062, -0.096, 1.648)), 0.004, 0.004)],
+        # Center sweeping flame locks
+        [(Vector((0.0, 0.012, 1.755)), 0.088, 0.064), (Vector((-0.012, 0.024, 1.865)), 0.068, 0.048), (Vector((-0.022, 0.042, 1.955)), 0.032, 0.024), (Vector((-0.018, 0.056, 2.02)), 0.006, 0.006)],
+        [(Vector((-0.048, 0.012, 1.750)), 0.084, 0.060), (Vector((-0.090, 0.026, 1.855)), 0.064, 0.044), (Vector((-0.128, 0.044, 1.945)), 0.032, 0.024), (Vector((-0.148, 0.062, 1.995)), 0.006, 0.006)],
+        [(Vector((0.048, 0.012, 1.750)), 0.084, 0.060), (Vector((0.090, 0.026, 1.855)), 0.064, 0.044), (Vector((0.128, 0.044, 1.945)), 0.032, 0.024), (Vector((0.148, 0.062, 1.995)), 0.006, 0.006)],
+        # Broad mid-upper flare locks
+        [(Vector((-0.068, 0.014, 1.732)), 0.080, 0.058), (Vector((-0.138, 0.030, 1.815)), 0.058, 0.042), (Vector((-0.192, 0.048, 1.882)), 0.030, 0.020), (Vector((-0.228, 0.062, 1.925)), 0.005, 0.005)],
+        [(Vector((0.068, 0.014, 1.732)), 0.080, 0.058), (Vector((0.138, 0.030, 1.815)), 0.058, 0.042), (Vector((0.192, 0.048, 1.882)), 0.030, 0.020), (Vector((0.228, 0.062, 1.925)), 0.005, 0.005)],
+        # Outer ear-level curving locks
+        [(Vector((-0.080, 0.020, 1.695)), 0.068, 0.050), (Vector((-0.146, 0.036, 1.742)), 0.048, 0.034), (Vector((-0.200, 0.052, 1.778)), 0.022, 0.016), (Vector((-0.228, 0.064, 1.800)), 0.005, 0.005)],
+        [(Vector((0.080, 0.020, 1.695)), 0.068, 0.050), (Vector((0.146, 0.036, 1.742)), 0.048, 0.034), (Vector((0.200, 0.052, 1.778)), 0.022, 0.016), (Vector((0.228, 0.064, 1.800)), 0.005, 0.005)],
+        # Rear layered volume locks (fills silhouette from front & side)
+        [(Vector((-0.030, 0.060, 1.74)), 0.076, 0.054), (Vector((-0.055, 0.115, 1.82)), 0.056, 0.040), (Vector((-0.075, 0.165, 1.89)), 0.008, 0.008)],
+        [(Vector((0.030, 0.060, 1.74)), 0.076, 0.054), (Vector((0.055, 0.115, 1.82)), 0.056, 0.040), (Vector((0.075, 0.165, 1.89)), 0.008, 0.008)],
+        [(Vector((-0.055, 0.068, 1.66)), 0.064, 0.046), (Vector((-0.112, 0.122, 1.65)), 0.044, 0.032), (Vector((-0.160, 0.162, 1.61)), 0.006, 0.006)],
+        [(Vector((0.055, 0.068, 1.66)), 0.064, 0.046), (Vector((0.112, 0.122, 1.65)), 0.044, 0.032), (Vector((0.160, 0.162, 1.61)), 0.006, 0.006)],
+        # Sharp layered DBZ forehead bangs framing the brows
+        [(Vector((-0.064, -0.044, 1.750)), 0.040, 0.026), (Vector((-0.082, -0.088, 1.696)), 0.028, 0.018), (Vector((-0.070, -0.098, 1.635)), 0.004, 0.004)],
+        [(Vector((-0.028, -0.058, 1.762)), 0.036, 0.024), (Vector((-0.032, -0.100, 1.712)), 0.024, 0.016), (Vector((-0.020, -0.104, 1.665)), 0.004, 0.004)],
+        [(Vector((0.002, -0.064, 1.765)), 0.032, 0.022), (Vector((0.000, -0.104, 1.716)), 0.022, 0.015), (Vector((0.004, -0.106, 1.674)), 0.004, 0.004)],
+        [(Vector((0.032, -0.058, 1.762)), 0.036, 0.024), (Vector((0.036, -0.100, 1.712)), 0.024, 0.016), (Vector((0.024, -0.104, 1.665)), 0.004, 0.004)],
+        [(Vector((0.064, -0.044, 1.750)), 0.040, 0.026), (Vector((0.082, -0.088, 1.696)), 0.028, 0.018), (Vector((0.070, -0.098, 1.635)), 0.004, 0.004)],
     ]
     for sp in spikes:
         add_curved_hair_blade(bm, uv_layer, 0, sp, (0.76, 0.24, 0.99, 0.48))
 
 
 def build_hair_slick(bm, uv_layer, reg_layer):
-    # Hug skull smoothly with crisp parted anime bangs (no tall vertical block!)
+    # Trunks-inspired broad, smooth parted anime hair hugging skull and flaring gently outward at temples
     cap_rings = [
-        (Vector((0, 0.014, 1.66)), 0.091, 0.106, None),
-        (Vector((0, 0.008, 1.732)), 0.095, 0.112, None),
-        (Vector((0, 0.016, 1.785)), 0.078, 0.094, None),
-        (Vector((0, 0.022, 1.808)), 0.040, 0.048, None),
+        (Vector((0, 0.014, 1.660)), 0.096, 0.112, None),
+        (Vector((0, 0.006, 1.734)), 0.104, 0.122, None),
+        (Vector((0, 0.014, 1.792)), 0.090, 0.106, None),
+        (Vector((0, 0.022, 1.820)), 0.048, 0.058, None),
     ]
     add_loft(bm, uv_layer, reg_layer, 0, cap_rings, (0.76, 0.24, 0.99, 0.48), 1, n_seg=20, front_back_split=False, cap_top=True)
     sweeps = [
-        [(Vector((-0.020, -0.065, 1.748)), 0.036, 0.022), (Vector((-0.048, -0.042, 1.792)), 0.040, 0.022), (Vector((-0.052, 0.07, 1.775)), 0.022, 0.016)],
-        [(Vector((0.020, -0.065, 1.748)), 0.036, 0.022), (Vector((0.048, -0.042, 1.792)), 0.040, 0.022), (Vector((0.052, 0.07, 1.775)), 0.022, 0.016)],
-        [(Vector((-0.068, -0.040, 1.730)), 0.024, 0.016), (Vector((-0.086, 0.015, 1.695)), 0.020, 0.013), (Vector((-0.082, 0.065, 1.62)), 0.009, 0.009)],
-        [(Vector((0.068, -0.040, 1.730)), 0.024, 0.016), (Vector((0.086, 0.015, 1.695)), 0.020, 0.013), (Vector((0.082, 0.065, 1.62)), 0.009, 0.009)],
+        # Broad side-parted horizontal/outward crown sweeps (no bunny ears!)
+        [(Vector((-0.012, -0.042, 1.770)), 0.058, 0.038), (Vector((-0.072, -0.018, 1.798)), 0.060, 0.038), (Vector((-0.128, 0.028, 1.772)), 0.036, 0.024), (Vector((-0.156, 0.065, 1.730)), 0.006, 0.006)],
+        [(Vector((0.012, -0.042, 1.770)), 0.058, 0.038), (Vector((0.072, -0.018, 1.798)), 0.060, 0.038), (Vector((0.128, 0.028, 1.772)), 0.036, 0.024), (Vector((0.156, 0.065, 1.730)), 0.006, 0.006)],
+        # Lower temple fan locks curving outward & down
+        [(Vector((-0.048, -0.024, 1.745)), 0.052, 0.034), (Vector((-0.110, 0.012, 1.742)), 0.044, 0.028), (Vector((-0.146, 0.048, 1.685)), 0.006, 0.006)],
+        [(Vector((0.048, -0.024, 1.745)), 0.052, 0.034), (Vector((0.110, 0.012, 1.742)), 0.044, 0.028), (Vector((0.146, 0.048, 1.685)), 0.006, 0.006)],
+        # Crisp parted anime bangs framing forehead
+        [(Vector((-0.046, -0.052, 1.756)), 0.038, 0.024), (Vector((-0.066, -0.094, 1.702)), 0.024, 0.016), (Vector((-0.056, -0.100, 1.652)), 0.004, 0.004)],
+        [(Vector((0.046, -0.052, 1.756)), 0.038, 0.024), (Vector((0.066, -0.094, 1.702)), 0.024, 0.016), (Vector((0.056, -0.100, 1.652)), 0.004, 0.004)],
     ]
     for sw in sweeps:
         add_curved_hair_blade(bm, uv_layer, 0, sw, (0.76, 0.24, 0.99, 0.48))
@@ -707,7 +734,7 @@ def create_armature(char_id: str):
     bone("Head", (0, 0, 1.52), (0, 0, 1.79), "Neck")
 
     for side_tag, s in [("L", 1), ("R", -1)]:
-        sh = Vector((s * 0.195, 0.0, 1.355))
+        sh = Vector((s * 0.228, 0.0, 1.360))
         arm_dir = Vector((s * 0.72, -0.06, -0.69)).normalized()
         el = sh + arm_dir * 0.255
         wr = el + arm_dir * 0.235
@@ -717,8 +744,8 @@ def create_armature(char_id: str):
         bone(f"Forearm_{side_tag}", tuple(el), tuple(wr), f"UpperArm_{side_tag}")
         bone(f"Hand_{side_tag}", tuple(wr), tuple(tip), f"Forearm_{side_tag}")
 
-        hx = s * 0.095
-        fx = s * 0.112
+        hx = s * 0.100
+        fx = s * 0.120
         bone(f"Thigh_{side_tag}", (hx, 0, 0.90), (fx, 0, 0.51), "Hips")
         bone(f"Shin_{side_tag}", (fx, 0, 0.51), (fx, 0, 0.09), f"Thigh_{side_tag}")
         bone(f"Foot_{side_tag}", (fx, 0, 0.09), (fx, -0.15, 0.02), f"Shin_{side_tag}")
@@ -734,8 +761,8 @@ def assign_smooth_weights(obj, bm: bmesh.types.BMesh, armature_obj):
     reg_layer = bm.verts.layers.float.get("ik_region")
     arm_dir_L = Vector((0.72, -0.06, -0.69)).normalized()
     arm_dir_R = Vector((-0.72, -0.06, -0.69)).normalized()
-    sh_L = Vector((0.195, 0.0, 1.355))
-    sh_R = Vector((-0.195, 0.0, 1.355))
+    sh_L = Vector((0.228, 0.0, 1.360))
+    sh_R = Vector((-0.228, 0.0, 1.360))
 
     def smooth01(t):
         t = max(0.0, min(1.0, t))
@@ -930,9 +957,9 @@ def render_preview():
 
     cam_data = bpy.data.cameras.new("Cam")
     cam_data.type = "ORTHO"
-    cam_data.ortho_scale = 4.1
+    cam_data.ortho_scale = 4.45
     cam = bpy.data.objects.new("Cam", cam_data)
-    cam.location = (0, -4.5, 0.96)
+    cam.location = (0, -4.5, 1.00)
     cam.rotation_euler = (math.radians(90), 0, 0)
     bpy.context.collection.objects.link(cam)
     scene.camera = cam
