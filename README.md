@@ -2,6 +2,10 @@
 
 Przeglądarkowa gra bijatyka 2.5D/3D łącząca precyzyjną mechanikę **Tekken 3** (3D sidestep, launchery, juggling, wall splat, key-poses) z dynamiką i brutalnością **Mortal Kombat** (pociski, teleporty, ciosy EX, Rage Art / Fatal Blow oraz Finishery po K.O.).
 
+## Gra online (GitHub Pages)
+
+- **Zagraj w przeglądarce:** [https://danielwolf91.github.io/iron-kombat-3d/](https://danielwolf91.github.io/iron-kombat-3d/)
+
 ## Stack technologiczny i architektura
 
 - **Silnik 3D:** [Babylon.js](https://www.babylonjs.com/) (`@babylonjs/core`) + proceduralne modele 3D, dynamiczna kamera, hitstop, screen shake i cząsteczki VFX.
