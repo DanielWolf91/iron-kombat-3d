@@ -1,0 +1,23 @@
+{
+  "name": "iron-kombat-3d",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "3D/2.5D browser fighting game inspired by Tekken 3 & Mortal Kombat (Babylon.js + deterministic 60 FPS TypeScript engine)",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5173",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "test": "vitest run",
+    "audit:balance": "tsx scripts/audit-balance.ts"
+  },
+  "dependencies": {
+    "@babylonjs/core": "^7.40.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.6",
+    "vitest": "^2.1.8"
+  }
+}

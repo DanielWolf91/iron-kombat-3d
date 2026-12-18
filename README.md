@@ -1,0 +1,51 @@
+# IRON KOMBAT 3D
+
+Przeglądarkowa gra bijatyka 2.5D/3D łącząca precyzyjną mechanikę **Tekken 3** (3D sidestep, launchery, juggling, wall splat, key-poses) z dynamiką i brutalnością **Mortal Kombat** (pociski, teleporty, ciosy EX, Rage Art / Fatal Blow oraz Finishery po K.O.).
+
+## Stack technologiczny i architektura
+
+- **Silnik 3D:** [Babylon.js](https://www.babylonjs.com/) (`@babylonjs/core`) + proceduralne modele 3D, dynamiczna kamera, hitstop, screen shake i cząsteczki VFX.
+- **Silnik walki (`src/engine/` & `src/data/`):** czysty TypeScript bez zależności od renderera i DOM, deterministyczna pętla **60 FPS** (`16.67 ms` fixed-timestep), 8-klatkowy input buffer, trzy niezależne warstwy kolizji (`Pushbox`, `Hurtbox`, `Hitbox`) oraz pełna maszyna stanów.
+- **HUD i Menu (`src/ui/`, `src/styles/`):** Vanilla CSS overlay (16:9), Training Mode z podglądem 3D hitboxów, Input History i Live Frame Data Bar.
+- **Audio (`src/audio/`):** proceduralny syntezator Web Audio API (zerowa latencja, warstwy Whiff/Hit/Block/KO, przerywanie głosu przy trafieniu, spiker oraz dwuwarstwowy dynamiczny soundtrack).
+
+## Postacie
+
+- **KAZE** *(All-Rounder / styl Tekken 3)* — zbalansowany mistrz żelaznej pięści z szybkim jabem (`+1` na bloku), mocnym `Uppercut Launcher (D+2)` pod juggling, bezpiecznym `Shattering Elbow (F+2)` pod `wallSplat` i nietykalnym `Rising Dragon Upper (F+4)`.
+- **VEX** *(Mix-up / Zoner / styl Mortal Kombat)* — zabójca cienia z miksem Low/Overhead (`Ankle Slice`, `Reaper Overhead`), dystansowym pociskiem `Hellfire Kunai (4)` i zaskakującym `Phantom Teleport Strike (F+4)`.
+
+## Sterowanie
+
+### Gracz 1 (P1)
+| Akcja | Klawiatura | Gamepad |
+| :--- | :--- | :--- |
+| Ruch / Blok (trzymaj Tył) | `A` / `D` (2× = Dash / Backdash) | Krzyżak / Lewa gałka |
+| Skok / Kucanie (Blok Low) | `W` / `S` | Góra / Dół |
+| Sidestep 3D (unik w głąb/przód) | `Q` / `E` | `L1` / `R1` |
+| Cios 1 (`HIGH` Jab) | `U` | `X` / `Kwadrat` |
+| Cios 2 (`MID` / `F+2` Specjal / `D+2` Launcher) | `I` | `Y` / `Trójkąt` |
+| Kop 3 (`LOW` / `D+3` Podcięcie Sweep) | `J` | `A` / `Krzyżyk` |
+| Kop / Specjal 4 (`4` / `F+4`) | `K` | `B` / `Kółko` |
+| Rzut (`THROW`) | `L` (lub `U+J`) | `L2` |
+| `EX` / `Rage Art (≤30% HP)` / `Finisher` | `O` | `R2` |
+
+### Gracz 2 (Local 2P)
+- **Ruch / Skok / Kuc:** Strzałki `←` `→` `↑` `↓`
+- **Sidestep 3D:** `[` / `]` (lub `Numpad 7` / `9`)
+- **Ciosy 1 / 2 / 3 / 4:** `M`, `,`, `.`, `/` (lub `Numpad 4` / `5` / `1` / `2`)
+- **Rzut / EX · Rage · Finisher:** `;` / `'` (lub `Numpad 3` / `6`)
+
+### Skróty globalne i Training Mode
+- `Esc` — Pauza / Lista ciosów (Movelist) / Mikser Audio
+- `F1` — Włącz / wyłącz 3D Hitbox Viewer (Pushbox, Hurtbox, Hitbox)
+- `F2` — Natychmiastowy reset pozycji w Training Mode
+
+## Skrypty deweloperskie
+
+```bash
+npm install           # instalacja zależności
+npm run dev           # serwer deweloperski Vite (port 5173)
+npm run build         # sprawdzenie typów TS + build produkcyjny
+npm run test          # testy jednostkowe silnika 60 FPS i balansu (Vitest)
+npm run audit:balance # audyt matematyczny frame data i reguł risk-reward
+```

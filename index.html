@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>IRON KOMBAT 3D — Arena Bijatyk 60 FPS</title>
+    <meta
+      name="description"
+      content="Przeglądarkowa gra bijatyka 2.5D/3D w stylu Tekken 3 i Mortal Kombat zbudowana na silniku Babylon.js i deterministycznej symulacji 60 FPS."
+    />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230a0b10'/%3E%3Cpath d='M16 14h10v36H16zM34 14h14L34 32l14 18H34L26 32z' fill='%23c92332'/%3E%3C/svg%3E"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,500;0,600;0,700;1,700&family=Cinzel:wght@700;900&family=JetBrains+Mono:wght@500;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main id="game-viewport" aria-label="IRON KOMBAT 3D">
+      <canvas id="render-canvas" aria-label="Pole walki 3D"></canvas>
+      <div id="ui-root"></div>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
