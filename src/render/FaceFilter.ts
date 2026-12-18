@@ -109,6 +109,40 @@ export async function generateToonFaceDataUrl(
   return canvasToDataUrl(renderToonFaceCanvas(img, { ...opts, size: 256 }));
 }
 
+/** Composes a 512×512 head UV texture filled with skinHex and feathers the toon face into the frontal UV zone. */
+export function renderHeadFaceTextureCanvas(
+  img: CanvasImageSource & { width?: number; height?: number; naturalWidth?: number; naturalHeight?: number },
+  skinHex: string,
+  opts: Partial<FaceFilterOptions> = {}
+): HTMLCanvasElement {
+  const S = 512;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = skinHex;
+  ctx.fillRect(0, 0, S, S);
+
+  const face = renderToonFaceCanvas(img, { ...opts, size: 280 });
+  // Mask soft feather inside circular rim so cheeks/jaw blend smoothly into skinHex
+  const fctx = face.getContext('2d')!;
+  const grad = fctx.createRadialGradient(140, 140, 96, 140, 140, 136);
+  grad.addColorStop(0, 'rgba(0,0,0,1)');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  fctx.globalCompositeOperation = 'destination-in';
+  fctx.fillStyle = grad;
+  fctx.fillRect(0, 0, 280, 280);
+
+  // Center in UV u:[0.22..0.78], v:[0.20..0.78] (PIL y:[112..408])
+  ctx.drawImage(face, S * 0.22, S * 0.21, S * 0.56, S * 0.58);
+  return c;
+}
+
+export async function generateHeadFaceDataUrl(faceDataUrl: string, skinHex: string): Promise<string> {
+  const img = await loadImage(faceDataUrl);
+  return renderHeadFaceTextureCanvas(img, skinHex, { toonStrength: 0 }).toDataURL('image/png');
+}
+
 const portraitCache = new Map<string, string>();
 
 const PORTRAIT_STYLE: Record<CharacterId, { bg: string; skin: string; hair: string; accent: string; kind: string }> = {

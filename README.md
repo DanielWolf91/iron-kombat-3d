@@ -8,7 +8,7 @@ Przeglądarkowa gra bijatyka 2.5D/3D łącząca precyzyjną mechanikę **Tekken 
 
 ## Stack technologiczny i architektura
 
-- **Silnik 3D i Cel-Shading:** [Babylon.js](https://www.babylonjs.com/) (`@babylonjs/core`) z własnym 3-pasmowym shaderem anime (`ToonMaterial` + stepped rim light), obrysami tuszowymi (`OutlineRenderer`), rzeźbionymi rigami postaci 3D, płomienistą aurą Ki (Dragon Ball), komiksowymi wybuchami trafień (starbursts / heksagonalne tarcze bloku), impact flash i speed-lines.
+- **Silnik 3D i Cel-Shading:** [Babylon.js](https://www.babylonjs.com/) (`@babylonjs/core`, `@babylonjs/loaders`) z pluginem 3-pasmowego shadera anime (`ToonCelPlugin` + stepped rim light), obrysami tuszowymi (`OutlineRenderer`), 19-kościanymi modelami `.glb` anime z Blendera (`public/models/*.glb`) ze skinningiem i mapowaniem UV twarzy, płomienistą aurą Ki (Dragon Ball), komiksowymi wybuchami trafień (starbursts / heksagonalne tarcze bloku), impact flash i speed-lines.
 - **Silnik walki (`src/engine/` & `src/data/`):** czysty TypeScript bez zależności od renderera i DOM, deterministyczna pętla **60 FPS** (`16.67 ms` fixed-timestep), 8-klatkowy input buffer, trzy niezależne warstwy kolizji (`Pushbox`, `Hurtbox`, `Hitbox`) oraz pełna maszyna stanów.
 - **HUD i Menu (`src/ui/`, `src/styles/`):** Vanilla CSS overlay (16:9) z portretami wojowników i animacją trafienia, Face Studio, Training Mode z podglądem 3D hitboxów, Input History i Live Frame Data Bar.
 - **Audio (`src/audio/`):** proceduralny syntezator Web Audio API (zerowa latencja, warstwy Whiff/Hit/Block/KO, przerywanie głosu przy trafieniu, spiker oraz dwuwarstwowy dynamiczny soundtrack).
@@ -21,7 +21,7 @@ Przeglądarkowa gra bijatyka 2.5D/3D łącząca precyzyjną mechanikę **Tekken 
 
 ## Face Studio (Twarze zespołu)
 
-- Otwórz **FACE STUDIO** z Menu Głównego lub ekranu Wyboru Postaci, aby wgrać zdjęcie dowolnej osoby, wykadrować je (Zoom / X / Y), przepuścić przez automatyczny filtr **cel-shading** (posteryzacja + krawędzie Sobela) oraz dobrać fryzurę, opaskę, okulary, brodę i kolor aury Ki.
+- Otwórz **FACE STUDIO** z Menu Głównego lub ekranu Wyboru Postaci, aby wgrać zdjęcie dowolnej osoby, wykadrować je (Zoom / X / Y), przepuścić przez automatyczny filtr **cel-shading** (posteryzacja + krawędzie Sobela) mapowany bezpośrednio na teksturę UV głowy 3D, a także dobrać fryzurę, opaskę, okulary, brodę, kolor aury Ki lub opcjonalnie wgrać własny model `.glb` / `.vrm` w sesji przeglądarki.
 - **Prywatność:** wgrane zdjęcia i profile są zapisywane **wyłącznie lokalnie w przeglądarce (`localStorage`)** — nigdy nie trafiają na serwer ani do publicznego repozytorium. Aby udostępnić stworzony skład współpracownikom, skorzystaj z przycisków **Eksport / Import paczki (`.json`)**.
 
 ## Sterowanie

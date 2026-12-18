@@ -1,13 +1,18 @@
+import '@babylonjs/loaders/glTF';
 import {
+  AssetContainer,
   Color3,
+  Matrix,
   MeshBuilder,
+  Quaternion,
+  SceneLoader,
   ShadowGenerator,
   StandardMaterial,
   Texture,
   TransformNode,
   Vector3
 } from '@babylonjs/core';
-import type { Mesh, Scene, ShaderMaterial } from '@babylonjs/core';
+import type { Mesh, Scene } from '@babylonjs/core';
 import { getCharacterDef } from '../data/characters/index.ts';
 import type {
   AuraColorId,
@@ -17,15 +22,8 @@ import type {
   HairStyle,
   MoveData
 } from '../engine/types.ts';
-import { createDefaultAnimePortrait } from './FaceFilter.ts';
-import { applyInkOutline, createToonMaterial } from './ToonMaterial.ts';
-
-const AURA_HEX: Record<AuraColorId, string> = {
-  crimson: '#ef4444',
-  gold: '#fbbf24',
-  cyan: '#22d3ee',
-  emerald: '#34d399'
-};
+import { generateHeadFaceDataUrl } from './FaceFilter.ts';
+import { convertGlbMaterialsToToon } from './ToonMaterial.ts';
 
 interface PoseAngles {
   pelvisY: number;
@@ -46,20 +44,74 @@ interface PoseAngles {
 
 const NEUTRAL_POSE: PoseAngles = {
   pelvisY: 0.94,
-  torsoLeanZ: -0.12,
-  torsoTwistY: -0.25,
-  headNodZ: 0.08,
+  torsoLeanZ: -0.10,
+  torsoTwistY: -0.24,
+  headNodZ: 0.06,
   lShoulderZ: 0.72,
-  lShoulderX: 0.15,
+  lShoulderX: 0.16,
   lElbowZ: 1.05,
   rShoulderZ: 0.52,
-  rShoulderX: -0.15,
+  rShoulderX: -0.16,
   rElbowZ: 1.25,
-  lHipZ: 0.25,
-  lKneeZ: -0.35,
-  rHipZ: -0.28,
+  lHipZ: 0.24,
+  lKneeZ: -0.34,
+  rHipZ: -0.26,
   rKneeZ: -0.18
 };
+
+const AURA_HEX: Record<AuraColorId, string> = {
+  crimson: '#ef4444',
+  gold: '#fbbf24',
+  cyan: '#22d3ee',
+  emerald: '#34d399'
+};
+
+type BoneKey =
+  | 'hips'
+  | 'spine'
+  | 'chest'
+  | 'neck'
+  | 'head'
+  | 'shoulderL'
+  | 'upperArmL'
+  | 'forearmL'
+  | 'shoulderR'
+  | 'upperArmR'
+  | 'forearmR'
+  | 'thighL'
+  | 'shinL'
+  | 'thighR'
+  | 'shinR';
+
+const BONE_ALIASES: Record<BoneKey, string[]> = {
+  hips: ['hips', 'j_bip_c_hips', 'mixamorighips', 'pelvis', 'root'],
+  spine: ['spine', 'j_bip_c_spine', 'mixamorigspine', 'spine1'],
+  chest: ['chest', 'upperchest', 'j_bip_c_upperchest', 'j_bip_c_chest', 'mixamorigspine2', 'torso'],
+  neck: ['neck', 'j_bip_c_neck', 'mixamorigneck'],
+  head: ['head', 'j_bip_c_head', 'mixamorighead'],
+  shoulderL: ['shoulder_l', 'j_bip_l_shoulder', 'mixamorigleftshoulder', 'leftshoulder'],
+  upperArmL: ['upperarm_l', 'j_bip_l_upperarm', 'mixamorigleftarm', 'leftupperarm', 'leftarm'],
+  forearmL: ['forearm_l', 'j_bip_l_lowerarm', 'mixamorigleftforearm', 'leftlowerarm', 'leftforearm'],
+  shoulderR: ['shoulder_r', 'j_bip_r_shoulder', 'mixamorigrightshoulder', 'rightshoulder'],
+  upperArmR: ['upperarm_r', 'j_bip_r_upperarm', 'mixamorigrightarm', 'rightupperarm', 'rightarm'],
+  forearmR: ['forearm_r', 'j_bip_r_lowerarm', 'mixamorigrightforearm', 'rightlowerarm', 'rightforearm'],
+  thighL: ['thigh_l', 'j_bip_l_upperleg', 'mixamorigleftupleg', 'leftupperleg', 'leftupleg'],
+  shinL: ['shin_l', 'j_bip_l_lowerleg', 'mixamorigleftleg', 'leftlowerleg', 'leftleg'],
+  thighR: ['thigh_r', 'j_bip_r_upperleg', 'mixamorigrightupleg', 'rightupperleg', 'rightupleg'],
+  shinR: ['shin_r', 'j_bip_r_lowerleg', 'mixamorigrightleg', 'rightlowerleg', 'rightleg']
+};
+
+interface BoundBone {
+  node: TransformNode;
+  restLocalQuat: Quaternion;
+  invParentRestWorld: Matrix;
+  parentDetSign: number;
+  restPos: Vector3;
+}
+
+function normName(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9_]/g, '');
+}
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * Math.max(0, Math.min(1, t));
@@ -84,6 +136,36 @@ function lerpPose(a: PoseAngles, b: PoseAngles, t: number): PoseAngles {
   };
 }
 
+function rotZYX(z: number, y: number, x: number): Quaternion {
+  return Quaternion.RotationAxis(Vector3.Forward(), z)
+    .multiply(Quaternion.RotationAxis(Vector3.Up(), y))
+    .multiply(Quaternion.RotationAxis(Vector3.Right(), x));
+}
+
+function rootQuatToParentLocal(q: Quaternion, invParentMat: Matrix, detSign: number): Quaternion {
+  const len = Math.hypot(q.x, q.y, q.z);
+  if (len < 1e-6) return Quaternion.Identity();
+  const signW = q.w < 0 ? -1 : 1;
+  const angle = 2 * Math.atan2(len, q.w * signW);
+  const rootAxis = new Vector3((q.x * signW) / len, (q.y * signW) / len, (q.z * signW) / len);
+  const localAxis = Vector3.TransformNormal(rootAxis, invParentMat);
+  if (localAxis.lengthSquared() < 1e-8) return Quaternion.Identity();
+  localAxis.normalize();
+  return Quaternion.RotationAxis(localAxis, angle * detSign);
+}
+
+const containerCache = new Map<string, Promise<AssetContainer>>();
+
+function loadAssetCached(urlKey: string, rootUrl: string, fileName: string, scene: Scene, ext?: string): Promise<AssetContainer> {
+  const cacheKey = `${scene.uid}_${urlKey}`;
+  let pending = containerCache.get(cacheKey);
+  if (!pending) {
+    pending = SceneLoader.LoadAssetContainerAsync(rootUrl, fileName, scene, undefined, ext);
+    containerCache.set(cacheKey, pending);
+  }
+  return pending;
+}
+
 export class FighterRig {
   readonly playerId: 1 | 2;
   private characterId: CharacterId;
@@ -91,28 +173,24 @@ export class FighterRig {
   private shadowGenerator: ShadowGenerator;
 
   private root: TransformNode;
-  private pelvis: TransformNode;
-  private torso: TransformNode;
-  private head: TransformNode;
-  private lShoulder: TransformNode;
-  private lElbow: TransformNode;
-  private rShoulder: TransformNode;
-  private rElbow: TransformNode;
-  private lHip: TransformNode;
-  private lKnee: TransformNode;
-  private rHip: TransformNode;
-  private rKnee: TransformNode;
-
+  private modelPivot: TransformNode;
   private smearMesh!: Mesh;
   private smearMat!: StandardMaterial;
   private auraMat!: StandardMaterial;
-  private meshes: Mesh[] = [];
-  private mats: (ShaderMaterial | StandardMaterial)[] = [];
-  private textures: Texture[] = [];
   private auraCones: Mesh[] = [];
-  private tieMesh: Mesh | null = null;
-  private faceTex: Texture | null = null;
+
+  private meshes: Mesh[] = [];
+  private instanceMaterials: StandardMaterial[] = [];
+  private disposableNodes: { dispose: () => void }[] = [];
+  private bones: Partial<Record<BoneKey, BoundBone>> = {};
+  private faceMat: StandardMaterial | null = null;
+  private defaultFaceTex: Texture | null = null;
+  private customFaceTex: Texture | null = null;
+
   private appearance: FighterAppearance | null = null;
+  private loadedKey = '';
+  private loadToken = 0;
+  private armDropAngle = 0.76;
 
   constructor(
     playerId: 1 | 2,
@@ -126,335 +204,308 @@ export class FighterRig {
     this.shadowGenerator = shadowGenerator;
 
     this.root = new TransformNode(`fighter_${playerId}_root`, scene);
-    this.pelvis = new TransformNode(`fighter_${playerId}_pelvis`, scene);
-    this.torso = new TransformNode(`fighter_${playerId}_torso`, scene);
-    this.head = new TransformNode(`fighter_${playerId}_head`, scene);
-    this.lShoulder = new TransformNode(`fighter_${playerId}_lShoulder`, scene);
-    this.lElbow = new TransformNode(`fighter_${playerId}_lElbow`, scene);
-    this.rShoulder = new TransformNode(`fighter_${playerId}_rShoulder`, scene);
-    this.rElbow = new TransformNode(`fighter_${playerId}_rElbow`, scene);
-    this.lHip = new TransformNode(`fighter_${playerId}_lHip`, scene);
-    this.lKnee = new TransformNode(`fighter_${playerId}_lKnee`, scene);
-    this.rHip = new TransformNode(`fighter_${playerId}_rHip`, scene);
-    this.rKnee = new TransformNode(`fighter_${playerId}_rKnee`, scene);
+    this.modelPivot = new TransformNode(`fighter_${playerId}_pivot`, scene);
+    this.modelPivot.parent = this.root;
+    this.modelPivot.rotation.y = Math.PI / 2; // glTF front (+Z) -> fighter forward (+X)
 
-    this.assembleHierarchy();
-    this.buildVisualMeshes(characterId);
+    this.buildSharedVfx();
+    void this.loadModel(characterId, null);
   }
 
-  private assembleHierarchy(): void {
-    this.pelvis.parent = this.root;
-    this.pelvis.position = new Vector3(0, 0.94, 0);
+  private buildSharedVfx(): void {
+    const p = this.playerId;
+    const def = getCharacterDef(this.characterId);
 
-    this.torso.parent = this.pelvis;
-    this.torso.position = new Vector3(0, 0.08, 0);
-
-    this.head.parent = this.torso;
-    this.head.position = new Vector3(0, 0.56, 0);
-
-    this.lShoulder.parent = this.torso;
-    this.lShoulder.position = new Vector3(0, 0.43, 0.25);
-    this.lElbow.parent = this.lShoulder;
-    this.lElbow.position = new Vector3(0, -0.28, 0);
-
-    this.rShoulder.parent = this.torso;
-    this.rShoulder.position = new Vector3(0, 0.43, -0.25);
-    this.rElbow.parent = this.rShoulder;
-    this.rElbow.position = new Vector3(0, -0.28, 0);
-
-    this.lHip.parent = this.pelvis;
-    this.lHip.position = new Vector3(0, -0.04, 0.13);
-    this.lKnee.parent = this.lHip;
-    this.lKnee.position = new Vector3(0, -0.43, 0);
-
-    this.rHip.parent = this.pelvis;
-    this.rHip.position = new Vector3(0, -0.04, -0.13);
-    this.rKnee.parent = this.rHip;
-    this.rKnee.position = new Vector3(0, -0.43, 0);
-  }
-
-  setCharacter(characterId: CharacterId): void {
-    if (this.characterId === characterId && this.meshes.length > 0) return;
-    this.characterId = characterId;
-    this.disposeMeshes();
-    this.buildVisualMeshes(characterId);
-  }
-
-  setAppearance(appearance: FighterAppearance | null): void {
-    const next = appearance ?? null;
-    if (JSON.stringify(next) === JSON.stringify(this.appearance)) return;
-    this.appearance = next;
-    this.disposeMeshes();
-    this.buildVisualMeshes(this.characterId);
-  }
-
-  private disposeMeshes(): void {
-    for (const m of this.meshes) {
-      this.shadowGenerator.removeShadowCaster(m);
-      m.dispose();
-    }
-    this.meshes = [];
-    for (const mt of this.mats) mt.dispose();
-    this.mats = [];
-    for (const t of this.textures) t.dispose();
-    this.textures = [];
-    this.auraCones = [];
-    this.tieMesh = null;
-  }
-
-  private toon(name: string, hex: string, opts: { shadow?: string; rim?: string; emissive?: number; texture?: Texture } = {}): ShaderMaterial {
-    const m = createToonMaterial(`p${this.playerId}_${name}`, this.scene, {
-      color: hex,
-      shadow: opts.shadow,
-      rim: opts.rim,
-      emissive: opts.emissive,
-      texture: opts.texture ?? null
-    });
-    this.mats.push(m);
-    return m;
-  }
-
-  private glowMat(name: string, hex: string, alpha = 1): StandardMaterial {
-    const mat = new StandardMaterial(`p${this.playerId}_${name}`, this.scene);
-    mat.diffuseColor = Color3.FromHexString(hex);
-    mat.emissiveColor = Color3.FromHexString(hex);
-    mat.disableLighting = true;
-    mat.alpha = alpha;
-    this.mats.push(mat);
-    return mat;
-  }
-
-  private addPart(
-    name: string,
-    mesh: Mesh,
-    parent: TransformNode,
-    pos: Vector3,
-    mat: ShaderMaterial | StandardMaterial,
-    outline: number | null = 0.02
-  ): Mesh {
-    mesh.name = `f${this.playerId}_${name}`;
-    mesh.parent = parent;
-    mesh.position = pos;
-    mesh.material = mat;
-    if (outline !== null) applyInkOutline(mesh, outline);
-    this.shadowGenerator.addShadowCaster(mesh);
-    this.meshes.push(mesh);
-    return mesh;
-  }
-
-  private sphere(d: number, sx = 1, sy = 1, sz = 1, slice = 1): Mesh {
-    const m = MeshBuilder.CreateSphere('s', { diameter: d, segments: 14, slice }, this.scene);
-    m.scaling.set(sx, sy, sz);
-    return m;
-  }
-
-  private capsule(h: number, r: number): Mesh {
-    return MeshBuilder.CreateCapsule('c', { height: h, radius: r, tessellation: 10, subdivisions: 2 }, this.scene);
-  }
-
-  private cone(h: number, dBottom: number, dTop = 0, tess = 8): Mesh {
-    return MeshBuilder.CreateCylinder('k', { height: h, diameterTop: dTop, diameterBottom: dBottom, tessellation: tess }, this.scene);
-  }
-
-  private buildVisualMeshes(charId: CharacterId): void {
-    const def = getCharacterDef(charId);
-    const app = this.appearance;
-    const V = (x: number, y: number, z: number) => new Vector3(x, y, z);
-    const ink = '#08090d';
-
-    const skinHex = def.colors.skin;
-    const skin = this.toon('skin', skinHex, { shadow: '#c8869a', rim: '#ffd9c0' });
-    const secondary = this.toon('secondary', def.colors.secondary, { shadow: '#3b3d66' });
-    const primary = this.toon('primary', def.colors.primary, { shadow: charId === 'marcus' ? '#9aa6c8' : '#5b1a3a' });
-    const accent = this.toon('accent', def.colors.accent, { emissive: charId === 'vex' ? 0.1 : 0.04 });
-    const hairHex = charId === 'marcus' ? '#3a2a1e' : charId === 'kaze' ? '#15171f' : '#14161e';
-    const hairMat = this.toon('hair', hairHex, { shadow: '#0a0b10', rim: '#9fb4ff' });
-    const darkMat = this.toon('dark', '#14161e', { shadow: '#050608' });
-    const shoeMat = this.toon('shoe', charId === 'marcus' ? '#2a1a12' : '#14161e', { shadow: '#0a0605' });
-    const glowHex = def.colors.glow;
-
-    // --- Pelvis & belt
-    this.addPart('pelvis', this.sphere(0.3, 0.85, 0.6, 1.25), this.pelvis, V(0, 0, 0), secondary);
-    const beltMat = charId === 'kaze' ? darkMat : charId === 'marcus' ? this.toon('belt', '#1a1410') : accent;
-    const belt = this.addPart('belt', MeshBuilder.CreateCylinder('belt', { height: 0.08, diameter: 0.3, tessellation: 16 }, this.scene), this.pelvis, V(0, 0.08, 0), beltMat);
-    belt.scaling.set(0.9, 1, 1.28);
-    if (charId === 'marcus') {
-      this.addPart('buckle', MeshBuilder.CreateBox('b', { width: 0.02, height: 0.05, depth: 0.06 }, this.scene), this.pelvis, V(0.14, 0.08, 0), this.toon('gold', '#fbbf24', { emissive: 0.3 }), 0.01);
-    }
-    if (charId === 'kaze') {
-      // obi knot + tails
-      for (const s of [-1, 1]) {
-        const t = this.addPart(`obiTail${s}`, MeshBuilder.CreateBox('t', { width: 0.04, height: 0.26, depth: 0.05 }, this.scene), this.pelvis, V(-0.14, -0.08, s * 0.05), darkMat, 0.012);
-        t.rotation.z = 0.2 * s;
-      }
-    }
-
-    // --- Torso (tapered, V-shaped)
-    const torsoMat = charId === 'vex' ? secondary : primary;
-    const torso = this.addPart('torso', this.cone(0.5, 0.34, 0.52, 16), this.torso, V(0, 0.24, 0), torsoMat, 0.022);
-    torso.scaling.set(0.64, 1, 1);
-
-    if (charId === 'kaze') {
-      const chest = this.addPart('chestSkin', this.sphere(0.2, 0.35, 1.3, 0.8), this.torso, V(0.15, 0.3, 0), skin, 0.01);
-      chest.rotation.z = 0;
-      for (const s of [-1, 1]) {
-        this.addPart(`lapel${s}`, MeshBuilder.CreateBox('l', { width: 0.02, height: 0.3, depth: 0.06 }, this.scene), this.torso, V(0.16, 0.3, s * 0.1), accent, 0.01).rotation.x = -s * 0.3;
-      }
-    } else if (charId === 'vex') {
-      this.addPart('chestPlate', this.sphere(0.34, 0.55, 0.9, 1.1), this.torso, V(0.06, 0.32, 0), primary, 0.02);
-      for (const s of [-1, 1]) {
-        this.addPart(`pauldron${s}`, this.sphere(0.2, 1, 0.75, 1), this.torso, V(0, 0.47, s * 0.27), primary, 0.02);
-      }
-      for (let i = 0; i < 2; i++) {
-        const sc = this.addPart(`scarf${i}`, MeshBuilder.CreateBox('sc', { width: 0.34, height: 0.07, depth: 0.1 }, this.scene), this.torso, V(-0.27 - i * 0.12, 0.46 - i * 0.06, i * 0.03), accent, 0.012);
-        sc.rotation.z = 0.5 + i * 0.25;
-      }
-      this.addPart('vexSash', this.cone(0.1, 0.36, 0.34, 14), this.torso, V(0, 0.02, 0), primary, 0.015).scaling.set(0.68, 1, 1.1);
-    } else {
-      // collar + tie
-      for (const s of [-1, 1]) {
-        const col = this.addPart(`collar${s}`, MeshBuilder.CreateBox('co', { width: 0.07, height: 0.09, depth: 0.04 }, this.scene), this.torso, V(0.1, 0.5, s * 0.05), primary, 0.012);
-        col.rotation.x = s * 0.5;
-      }
-      const tie = this.addPart('tie', MeshBuilder.CreateBox('tie', { width: 0.02, height: 0.34, depth: 0.065 }, this.scene), this.torso, V(0.17, 0.3, 0), accent, 0.012);
-      tie.setPivotPoint(new Vector3(0, 0.17, 0));
-      this.tieMesh = tie;
-    }
-
-    // --- Head
-    const head = this.addPart('head', this.sphere(0.25, 0.78, 1.0, 0.92), this.head, V(0, 0.12, 0), charId === 'vex' ? darkMat : skin, 0.022);
-    void head;
-    this.faceTex = null;
-    const faceUrl = app?.faceDataUrl;
-    if (faceUrl) {
-      const t = new Texture(faceUrl, this.scene, true, true);
-      this.textures.push(t);
-      this.faceTex = t;
-    } else {
-      const t = new Texture(createDefaultAnimePortrait(charId), this.scene, true, true);
-      this.textures.push(t);
-      this.faceTex = t;
-    }
-    const faceMat = this.toon('face', '#ffffff', { texture: this.faceTex, emissive: 0.32, shadow: '#e8d8e8' });
-    faceMat.backFaceCulling = false;
-    const face = MeshBuilder.CreateDisc('facePlate', { radius: 0.092, tessellation: 28 }, this.scene);
-    face.rotation.y = -Math.PI / 2;
-    this.addPart('faceDisc', face, this.head, V(0.104, 0.118, 0), faceMat, null);
-
-    // --- Hair & accessories
-    const hair: HairStyle = app?.hairStyle ?? (charId === 'kaze' ? 'SPIKY' : charId === 'vex' ? 'MASKED' : 'SLICK');
-    const headband = app ? !!app.headband : charId === 'kaze';
-    const glasses = app ? !!app.glasses : charId === 'marcus';
-    const beard = app ? !!app.beard : false;
-    const hv = (x: number, y: number, z: number) => V(x, y, z);
-
-    if (hair !== 'BALD') {
-      const cap = this.addPart('hairCap', this.sphere(0.27, 0.95, 0.95, 0.95, 0.5), this.head, hv(-0.035, 0.175, 0), hairMat, 0.018);
-      void cap;
-    }
-    if (hair === 'SPIKY') {
-      for (let i = 0; i < 7; i++) {
-        const a = (i / 7) * Math.PI * 2;
-        const sp = this.addPart(`spike${i}`, this.cone(0.2, 0.085), this.head, hv(-0.04 + Math.cos(a) * 0.075, 0.28, Math.sin(a) * 0.09), hairMat, 0.014);
-        sp.rotation.z = Math.cos(a) > 0 ? -0.2 : 0.7;
-        sp.rotation.x = Math.sin(a) * 0.5;
-      }
-    } else if (hair === 'PONYTAIL') {
-      const pt = this.addPart('ponytail', this.cone(0.3, 0.07, 0.025), this.head, hv(-0.17, 0.12, 0), hairMat, 0.014);
-      pt.rotation.z = 0.9;
-    } else if (hair === 'SLICK') {
-      this.addPart('hairBack', this.sphere(0.2, 0.9, 0.9, 1), this.head, hv(-0.07, 0.11, 0), hairMat, 0.014);
-    } else if (hair === 'MASKED') {
-      this.addPart('maskBack', this.sphere(0.27, 0.85, 1, 0.97), this.head, hv(-0.05, 0.12, 0), darkMat, 0.016);
-      for (const s of [-1, 1]) {
-        const horn = this.addPart(`horn${s}`, this.cone(0.18, 0.05, 0.005, 6), this.head, hv(0.0, 0.3, s * 0.09), primary, 0.012);
-        horn.rotation.z = -0.35;
-        horn.rotation.x = s * 0.35;
-      }
-    }
-    if (headband) {
-      const hb = this.addPart('headband', MeshBuilder.CreateTorus('hb', { diameter: 0.25, thickness: 0.04, tessellation: 20 }, this.scene), this.head, hv(-0.005, 0.2, 0), charId === 'kaze' || !app ? primary : this.toon('hbCustom', '#dc2626', { emissive: 0.05 }), 0.012);
-      hb.scaling.set(0.82, 1, 0.95);
-      for (const s of [-1, 1]) {
-        const rb = this.addPart(`ribbon${s}`, MeshBuilder.CreateBox('rb', { width: 0.3, height: 0.03, depth: 0.05 }, this.scene), this.head, hv(-0.26, 0.15, s * 0.03), primary, 0.01);
-        rb.rotation.z = 0.28 + (s > 0 ? 0.18 : 0);
-        rb.rotation.y = s * 0.2;
-      }
-    }
-    if (glasses) {
-      for (const s of [-1, 1]) {
-        const r = this.addPart(`lens${s}`, MeshBuilder.CreateTorus('g', { diameter: 0.075, thickness: 0.012, tessellation: 16 }, this.scene), this.head, hv(0.114, 0.13, s * 0.04), darkMat, null);
-        r.rotation.z = Math.PI / 2;
-      }
-      this.addPart('bridge', MeshBuilder.CreateBox('br', { width: 0.01, height: 0.01, depth: 0.03 }, this.scene), this.head, hv(0.114, 0.14, 0), darkMat, null);
-    }
-    if (beard) {
-      this.addPart('beard', this.sphere(0.17, 0.55, 0.55, 0.85, 0.6), this.head, hv(0.075, 0.035, 0), hairMat, 0.012).rotation.z = Math.PI;
-    }
-
-    // --- Arms
-    const sleeveMat = charId === 'kaze' ? skin : charId === 'vex' ? secondary : primary;
-    const buildArm = (shoulder: TransformNode, elbow: TransformNode, tag: string) => {
-      this.addPart(`${tag}_upperArm`, this.capsule(0.3, 0.056), shoulder, V(0, -0.14, 0), sleeveMat, 0.018);
-      const foreMat = charId === 'vex' ? secondary : skin;
-      this.addPart(`${tag}_forearm`, this.capsule(0.28, 0.048), elbow, V(0, -0.13, 0), foreMat, 0.018);
-      if (charId === 'kaze') {
-        this.addPart(`${tag}_wrap`, MeshBuilder.CreateCylinder('w', { height: 0.14, diameter: 0.12, tessellation: 12 }, this.scene), elbow, V(0, -0.2, 0), accent, 0.014);
-      } else if (charId === 'vex') {
-        this.addPart(`${tag}_vambrace`, MeshBuilder.CreateCylinder('w', { height: 0.18, diameter: 0.12, tessellation: 12 }, this.scene), elbow, V(0, -0.16, 0), primary, 0.014);
-        this.addPart(`${tag}_blade`, MeshBuilder.CreateBox('bl', { width: 0.025, height: 0.34, depth: 0.045 }, this.scene), elbow, V(-0.07, -0.26, 0), this.toon('blade', '#e5e7eb', { emissive: 0.25 }), 0.01);
-      } else {
-        this.addPart(`${tag}_cuff`, MeshBuilder.CreateCylinder('w', { height: 0.05, diameter: 0.115, tessellation: 12 }, this.scene), elbow, V(0, -0.02, 0), primary, 0.012);
-      }
-      const fistMat = charId === 'kaze' ? accent : charId === 'vex' ? darkMat : skin;
-      this.addPart(`${tag}_fist`, this.sphere(0.135), elbow, V(0, -0.29, 0), fistMat, 0.016);
-    };
-    buildArm(this.lShoulder, this.lElbow, 'l');
-    buildArm(this.rShoulder, this.rElbow, 'r');
-
-    // --- Legs
-    const legMat = charId === 'kaze' ? secondary : charId === 'vex' ? secondary : this.toon('slacks', '#3b4252', { shadow: '#1a1d2b' });
-    const buildLeg = (hip: TransformNode, knee: TransformNode, tag: string) => {
-      this.addPart(`${tag}_thigh`, this.capsule(0.46, 0.088), hip, V(0, -0.21, 0), legMat, 0.02);
-      this.addPart(`${tag}_shin`, this.capsule(0.44, 0.068), knee, V(0, -0.21, 0), charId === 'vex' ? primary : legMat, 0.02);
-      if (charId === 'vex') {
-        this.addPart(`${tag}_greave`, MeshBuilder.CreateCylinder('g', { height: 0.2, diameter: 0.16, tessellation: 12 }, this.scene), knee, V(0, -0.28, 0), secondary, 0.014);
-      }
-      const foot = this.addPart(`${tag}_foot`, this.sphere(0.2, 1.2, 0.5, 0.75), knee, V(0.05, -0.45, 0), shoeMat, 0.018);
-      void foot;
-    };
-    buildLeg(this.lHip, this.lKnee, 'l');
-    buildLeg(this.rHip, this.rKnee, 'r');
-
-    // --- Attack smear
-    this.smearMat = this.glowMat('smear', glowHex, 0.6);
-    this.smearMesh = MeshBuilder.CreateTorus(`p${this.playerId}_smearArc`, { diameter: 1.05, thickness: 0.07, tessellation: 18 }, this.scene);
-    this.smearMesh.parent = this.torso;
-    this.smearMesh.position = V(0.65, 0.2, 0);
-    this.smearMesh.scaling = V(1.1, 0.55, 0.4);
+    this.smearMat = new StandardMaterial(`p${p}_smear`, this.scene);
+    this.smearMat.diffuseColor = Color3.FromHexString(def.colors.glow);
+    this.smearMat.emissiveColor = Color3.FromHexString(def.colors.glow);
+    this.smearMat.disableLighting = true;
+    this.smearMat.alpha = 0.62;
+    this.smearMesh = MeshBuilder.CreateTorus(`p${p}_smearArc`, { diameter: 1.05, thickness: 0.07, tessellation: 18 }, this.scene);
+    this.smearMesh.parent = this.root;
+    this.smearMesh.position = new Vector3(0.65, 1.15, 0);
+    this.smearMesh.scaling = new Vector3(1.1, 0.55, 0.4);
     this.smearMesh.material = this.smearMat;
     this.smearMesh.isVisible = false;
-    this.meshes.push(this.smearMesh);
+    this.smearMesh.isPickable = false;
 
-    // --- Dragon Ball-style flame ki aura (cones)
-    this.auraMat = this.glowMat('aura', '#ef4444', 0.35);
-    this.auraCones = [];
+    this.auraMat = new StandardMaterial(`p${p}_aura`, this.scene);
+    this.auraMat.diffuseColor = Color3.FromHexString('#ef4444');
+    this.auraMat.emissiveColor = Color3.FromHexString('#ef4444');
+    this.auraMat.disableLighting = true;
+    this.auraMat.alpha = 0.35;
+
     const N = 9;
     for (let i = 0; i < N; i++) {
       const a = (i / N) * Math.PI * 2;
-      const h = 1.1 + (i % 3) * 0.45;
-      const c = MeshBuilder.CreateCylinder(`p${this.playerId}_flame${i}`, { height: h, diameterTop: 0, diameterBottom: 0.28, tessellation: 6 }, this.scene);
+      const h = 1.15 + (i % 3) * 0.45;
+      const c = MeshBuilder.CreateCylinder(
+        `p${p}_flame${i}`,
+        { height: h, diameterTop: 0, diameterBottom: 0.28, tessellation: 6 },
+        this.scene
+      );
       c.parent = this.root;
-      c.position = V(Math.cos(a) * 0.38, h / 2 + 0.05, Math.sin(a) * 0.38);
+      c.position = new Vector3(Math.cos(a) * 0.38, h / 2 + 0.05, Math.sin(a) * 0.38);
       c.rotation.z = -Math.cos(a) * 0.12;
       c.rotation.x = Math.sin(a) * 0.12;
       c.material = this.auraMat;
       c.isVisible = false;
       c.isPickable = false;
-      this.meshes.push(c);
       this.auraCones.push(c);
     }
-    void ink;
+  }
+
+  setCharacter(characterId: CharacterId): void {
+    const modelSrc = this.appearance?.customModelUrl ?? '';
+    const key = `${characterId}|${modelSrc}`;
+    if (this.characterId === characterId && this.loadedKey === key) return;
+    this.characterId = characterId;
+    const def = getCharacterDef(characterId);
+    this.smearMat.diffuseColor = Color3.FromHexString(def.colors.glow);
+    this.smearMat.emissiveColor = Color3.FromHexString(def.colors.glow);
+    void this.loadModel(characterId, this.appearance);
+  }
+
+  setAppearance(appearance: FighterAppearance | null): void {
+    const next = appearance ?? null;
+    if (JSON.stringify(next) === JSON.stringify(this.appearance)) return;
+    const prevCustomModel = this.appearance?.customModelUrl ?? '';
+    const nextCustomModel = next?.customModelUrl ?? '';
+    this.appearance = next;
+
+    if (prevCustomModel !== nextCustomModel) {
+      void this.loadModel(this.characterId, next);
+      return;
+    }
+    this.applyAppearanceToLoadedModel();
+  }
+
+  private disposeLoadedModel(): void {
+    for (const m of this.meshes) {
+      this.shadowGenerator.removeShadowCaster(m);
+      m.dispose(false, false);
+    }
+    this.meshes = [];
+    for (const mat of this.instanceMaterials) mat.dispose(false, false);
+    this.instanceMaterials = [];
+    for (const d of this.disposableNodes) d.dispose();
+    this.disposableNodes = [];
+    if (this.customFaceTex) {
+      this.customFaceTex.dispose();
+      this.customFaceTex = null;
+    }
+    this.bones = {};
+    this.faceMat = null;
+    this.defaultFaceTex = null;
+  }
+
+  private async loadModel(charId: CharacterId, app: FighterAppearance | null): Promise<void> {
+    const customUrl = app?.customModelUrl ?? '';
+    const key = `${charId}|${customUrl}`;
+    this.loadedKey = key;
+    const token = ++this.loadToken;
+
+    let container: AssetContainer;
+    try {
+      if (customUrl) {
+        container = await loadAssetCached(`custom_${customUrl}`, '', customUrl, this.scene, '.glb');
+      } else {
+        container = await loadAssetCached(`char_${charId}`, './models/', `${charId}.glb`, this.scene);
+      }
+    } catch (err) {
+      console.error('Failed to load fighter .glb:', key, err);
+      return;
+    }
+
+    if (token !== this.loadToken) return;
+
+    this.disposeLoadedModel();
+
+    const p = this.playerId;
+    const inst = container.instantiateModelsToScene((n) => `p${p}_${n}`, true);
+    const gltfRoot = inst.rootNodes[0] as TransformNode | undefined;
+    if (!gltfRoot) return;
+
+    gltfRoot.parent = this.modelPivot;
+    gltfRoot.position.set(0, 0, 0);
+    gltfRoot.setEnabled(true);
+
+    // Collect all instantiated meshes & skeletons for cleanup and conversion
+    const loadedMeshes: Mesh[] = [];
+    const collectMeshes = (node: TransformNode) => {
+      if ('getTotalVertices' in node && (node as Mesh).getTotalVertices() > 0) {
+        loadedMeshes.push(node as Mesh);
+      }
+      for (const ch of node.getChildTransformNodes(true)) {
+        collectMeshes(ch);
+      }
+    };
+    collectMeshes(gltfRoot);
+    // Also grab meshes attached directly under rootNodes
+    for (const rn of inst.rootNodes) {
+      for (const cm of rn.getChildMeshes(false)) {
+        if (!loadedMeshes.includes(cm as Mesh) && cm.getTotalVertices() > 0) {
+          loadedMeshes.push(cm as Mesh);
+        }
+      }
+      if (rn !== gltfRoot) this.disposableNodes.push(rn);
+    }
+    this.disposableNodes.push(gltfRoot);
+    for (const sk of inst.skeletons) this.disposableNodes.push(sk);
+    for (const ag of inst.animationGroups) ag.dispose();
+
+    // Normalize custom .glb / .vrm height & grounding if needed
+    this.modelPivot.scaling.setAll(1);
+    this.modelPivot.position.set(0, 0, 0);
+    if (customUrl && loadedMeshes.length > 0) {
+      let minY = Infinity;
+      let maxY = -Infinity;
+      this.root.computeWorldMatrix(true);
+      for (const m of loadedMeshes) {
+        m.computeWorldMatrix(true);
+        const bb = m.getBoundingInfo().boundingBox;
+        minY = Math.min(minY, bb.minimumWorld.y);
+        maxY = Math.max(maxY, bb.maximumWorld.y);
+      }
+      const h = maxY - minY;
+      if (h > 0.05 && isFinite(h)) {
+        const s = 1.80 / h;
+        this.modelPivot.scaling.setAll(s);
+        this.modelPivot.position.y = -minY * s;
+      }
+      this.armDropAngle = 0.25;
+    } else {
+      this.armDropAngle = 0.76;
+    }
+
+    const toon = convertGlbMaterialsToToon(loadedMeshes, this.scene, 0.011);
+    this.faceMat = toon.faceMat;
+    this.defaultFaceTex = (toon.faceMat?.diffuseTexture as Texture) ?? null;
+    this.instanceMaterials = toon.materials;
+
+    for (const m of loadedMeshes) {
+      m.isPickable = false;
+      this.shadowGenerator.addShadowCaster(m);
+      this.meshes.push(m);
+    }
+
+    // Build lookup of transform nodes from skeleton bones + hierarchy
+    const allNodes: TransformNode[] = [];
+    const seen = new Set<number>();
+    const addNode = (n: TransformNode | null | undefined) => {
+      if (!n || seen.has(n.uniqueId)) return;
+      seen.add(n.uniqueId);
+      allNodes.push(n);
+      for (const c of n.getChildTransformNodes(true)) addNode(c);
+    };
+    addNode(gltfRoot);
+    for (const sk of inst.skeletons) {
+      for (const b of sk.bones) addNode(b.getTransformNode());
+    }
+
+    // Capture rest quaternions inside this.root space cleanly at zero root rotation
+    const savedPos = this.root.position.clone();
+    const savedRot = this.root.rotation.clone();
+    this.root.position.set(0, 0, 0);
+    this.root.rotation.set(0, 0, 0);
+    this.root.computeWorldMatrix(true);
+    for (const n of allNodes) n.computeWorldMatrix(true);
+
+    for (const keyName of Object.keys(BONE_ALIASES) as BoneKey[]) {
+      const aliases = BONE_ALIASES[keyName];
+      const match =
+        allNodes.find((n) => {
+          const nn = normName(n.name.replace(/^p\d+_/, ''));
+          return aliases.some((a) => nn === a);
+        }) ??
+        allNodes.find((n) => {
+          const nn = normName(n.name.replace(/^p\d+_/, ''));
+          return aliases.some((a) => nn.endsWith(a));
+        });
+      if (!match) continue;
+      if (!match.rotationQuaternion) {
+        match.rotationQuaternion = Quaternion.FromEulerVector(match.rotation);
+      }
+      const pNode = match.parent as TransformNode | null;
+      const pWorldMat = pNode ? pNode.getWorldMatrix().clone() : Matrix.Identity();
+      const det = pWorldMat.determinant();
+      this.bones[keyName] = {
+        node: match,
+        restLocalQuat: match.rotationQuaternion.clone(),
+        invParentRestWorld: pWorldMat.invert(),
+        parentDetSign: det < 0 ? -1 : 1,
+        restPos: match.position.clone()
+      };
+    }
+
+    this.root.position.copyFrom(savedPos);
+    this.root.rotation.copyFrom(savedRot);
+
+    this.applyAppearanceToLoadedModel();
+  }
+
+  private applyAppearanceToLoadedModel(): void {
+    const app = this.appearance;
+    const charId = this.characterId;
+
+    const hair: HairStyle =
+      app?.hairStyle ?? (charId === 'kaze' ? 'SPIKY' : charId === 'vex' ? 'SPIKY' : 'SLICK');
+    const showHeadband = app ? !!app.headband : charId === 'kaze';
+    const showGlasses = app ? !!app.glasses : charId === 'marcus';
+    const showBeard = app ? !!app.beard : false;
+    const showOniMask = app
+      ? hair === 'MASKED' || (charId === 'vex' && !app.faceDataUrl)
+      : charId === 'vex';
+
+    for (const m of this.meshes) {
+      const n = m.name;
+      if (n.includes('Hair_SPIKY')) {
+        m.isVisible = hair === 'SPIKY' || (hair === 'MASKED' && charId !== 'marcus');
+      } else if (n.includes('Hair_SLICK')) {
+        m.isVisible = hair === 'SLICK' || (hair === 'MASKED' && charId === 'marcus');
+      } else if (n.includes('Hair_PONYTAIL')) {
+        m.isVisible = hair === 'PONYTAIL';
+      } else if (n.includes('Acc_Headband')) {
+        m.isVisible = showHeadband;
+      } else if (n.includes('Acc_Glasses')) {
+        m.isVisible = showGlasses;
+      } else if (n.includes('Acc_Beard')) {
+        m.isVisible = showBeard;
+      } else if (n.includes('Acc_OniMask')) {
+        m.isVisible = showOniMask;
+      }
+    }
+
+    if (this.faceMat) {
+      if (app?.faceDataUrl) {
+        const def = getCharacterDef(charId);
+        const token = this.loadToken;
+        void generateHeadFaceDataUrl(app.faceDataUrl, def.colors.skin).then((url) => {
+          if (token !== this.loadToken || !this.faceMat) return;
+          if (this.customFaceTex) this.customFaceTex.dispose();
+          const tex = new Texture(url, this.scene, true, true);
+          this.customFaceTex = tex;
+          this.faceMat.diffuseTexture = tex;
+        });
+      } else {
+        if (this.customFaceTex) {
+          this.customFaceTex.dispose();
+          this.customFaceTex = null;
+        }
+        if (this.defaultFaceTex) {
+          this.faceMat.diffuseTexture = this.defaultFaceTex;
+        }
+      }
+    }
+  }
+
+  private applyBone(key: BoneKey, deltaInRoot: Quaternion, parentDelta: Quaternion): Quaternion {
+    const b = this.bones[key];
+    if (!b) return deltaInRoot;
+    const rel = Quaternion.Inverse(parentDelta).multiply(deltaInRoot);
+    const localDelta = rootQuatToParentLocal(rel, b.invParentRestWorld, b.parentDetSign);
+    b.node.rotationQuaternion = localDelta.multiply(b.restLocalQuat);
+    return deltaInRoot;
   }
 
   private computeAttackPose(fighter: FighterSnapshot, move: MoveData): PoseAngles {
@@ -479,95 +530,86 @@ export class FighterRig {
         ...NEUTRAL_POSE,
         pelvisY: 0.44,
         torsoLeanZ: 0.35,
-        torsoTwistY: 0.6,
-        rHipZ: 1.45,
-        rKneeZ: -0.05,
-        lHipZ: -0.5,
+        torsoTwistY: -0.55,
+        rHipZ: 1.38,
+        rKneeZ: -0.08,
+        lHipZ: -0.85,
         lKneeZ: -1.1
       };
     } else if (isKick) {
       startupPose = {
         ...NEUTRAL_POSE,
-        pelvisY: 0.95,
-        torsoLeanZ: 0.22,
-        rHipZ: 0.95,
-        rKneeZ: -1.45
+        torsoLeanZ: 0.15,
+        torsoTwistY: 0.45,
+        rHipZ: 0.9,
+        rKneeZ: -1.6
       };
       activePose = {
         ...NEUTRAL_POSE,
-        pelvisY: 0.98,
-        torsoLeanZ: 0.45,
-        torsoTwistY: 0.85,
-        rHipZ: 1.95,
+        torsoLeanZ: 0.48,
+        torsoTwistY: -0.6,
+        rHipZ: 1.72,
         rKneeZ: -0.05,
-        lShoulderZ: -0.4
+        lShoulderZ: -0.4,
+        rShoulderZ: -0.5
       };
     } else if (isLauncher) {
       startupPose = {
         ...NEUTRAL_POSE,
         pelvisY: 0.68,
-        torsoLeanZ: -0.45,
-        rShoulderZ: -0.55,
-        rElbowZ: 0.7
+        torsoLeanZ: -0.42,
+        rShoulderZ: -0.65,
+        rElbowZ: 0.95
       };
       activePose = {
         ...NEUTRAL_POSE,
         pelvisY: isSuper || move.id === 'rising_dragon' ? 1.15 : 0.98,
-        torsoLeanZ: 0.2,
-        torsoTwistY: 0.5,
+        torsoLeanZ: 0.28,
+        torsoTwistY: 0.4,
         rShoulderZ: 2.35,
-        rElbowZ: 0.25,
-        lShoulderZ: 0.2
+        rElbowZ: 0.12
       };
     } else if (isThrow) {
       startupPose = {
         ...NEUTRAL_POSE,
-        torsoLeanZ: -0.25,
-        lShoulderZ: 0.9,
-        rShoulderZ: 0.9,
+        lShoulderZ: 0.5,
+        rShoulderZ: 0.5,
         lElbowZ: 0.3,
         rElbowZ: 0.3
       };
       activePose = {
         ...NEUTRAL_POSE,
-        torsoLeanZ: -0.4,
-        lShoulderZ: 1.65,
-        rShoulderZ: 1.65,
-        lElbowZ: 0.45,
-        rElbowZ: 0.45
+        torsoLeanZ: -0.32,
+        lShoulderZ: 1.55,
+        rShoulderZ: 1.55,
+        lElbowZ: 0.15,
+        rElbowZ: 0.15
       };
-    } else if (isSuper) {
-      startupPose = {
-        ...NEUTRAL_POSE,
-        pelvisY: 0.78,
-        torsoLeanZ: 0.25,
-        torsoTwistY: -0.95,
-        rShoulderZ: -0.9,
-        lShoulderZ: 1.2,
-        rElbowZ: 0.4
-      };
+    } else if (move.id === 'jab') {
+      startupPose = { ...NEUTRAL_POSE, lShoulderZ: 0.45, lElbowZ: 1.45, torsoTwistY: -0.4 };
       activePose = {
         ...NEUTRAL_POSE,
-        pelvisY: 0.96,
-        torsoLeanZ: -0.48,
-        torsoTwistY: 0.95,
-        rShoulderZ: 1.7,
-        rElbowZ: 0.05,
-        lShoulderZ: -0.6
+        torsoLeanZ: -0.2,
+        torsoTwistY: -0.55,
+        lShoulderZ: 1.56,
+        lElbowZ: 0.08,
+        rShoulderZ: 0.45,
+        rElbowZ: 1.45
       };
     } else {
-      // Crisp HIGH / MID punch or slash
-      const highBias = move.height === 'HIGH' ? 0.32 : 0.0;
+      const highBias = move.height === 'HIGH' ? 0.25 : 0;
       startupPose = {
         ...NEUTRAL_POSE,
-        torsoLeanZ: -0.05,
-        torsoTwistY: -0.65,
+        pelvisY: 0.86,
+        torsoLeanZ: 0.16,
+        torsoTwistY: -0.55,
         rShoulderZ: -0.45,
-        rElbowZ: 1.3
+        rElbowZ: 1.15
       };
       activePose = {
         ...NEUTRAL_POSE,
-        torsoLeanZ: -0.28,
+        pelvisY: 0.88,
+        torsoLeanZ: -0.32,
         torsoTwistY: 0.68,
         rShoulderZ: 1.55 + highBias,
         rElbowZ: 0.08,
@@ -599,7 +641,7 @@ export class FighterRig {
     const move = fighter.currentMoveId ? def.moves[fighter.currentMoveId] ?? null : null;
 
     let pose: PoseAngles = { ...NEUTRAL_POSE };
-    const breathe = Math.sin(clockSeconds * 5 + this.playerId) * 0.025;
+    const breathe = Math.sin(clockSeconds * 5 + this.playerId) * 0.02;
 
     switch (fighter.state) {
       case 'IDLE':
@@ -631,7 +673,7 @@ export class FighterRig {
         pose.torsoTwistY = fighter.sidestepDir * 0.65;
         break;
       case 'CROUCH':
-        pose.pelvisY = 0.55;
+        pose.pelvisY = 0.56;
         pose.torsoLeanZ = -0.3;
         pose.lHipZ = 0.95;
         pose.lKneeZ = -1.65;
@@ -647,7 +689,7 @@ export class FighterRig {
         pose.rElbowZ = 1.65;
         break;
       case 'BLOCK_LOW':
-        pose.pelvisY = 0.54;
+        pose.pelvisY = 0.55;
         pose.torsoLeanZ = -0.15;
         pose.lHipZ = 0.95;
         pose.lKneeZ = -1.65;
@@ -700,7 +742,7 @@ export class FighterRig {
         break;
       case 'WAKEUP': {
         const t = Math.min(1, fighter.stateFrame / 16);
-        this.root.rotation.z = (Math.PI * 0.5) * (1 - t);
+        this.root.rotation.z = Math.PI * 0.5 * (1 - t);
         pose.pelvisY = lerp(0.45, NEUTRAL_POSE.pelvisY, t);
         break;
       }
@@ -731,41 +773,58 @@ export class FighterRig {
       case 'ATTACK_STARTUP':
       case 'ATTACK_ACTIVE':
       case 'ATTACK_RECOVERY':
-        if (move) {
-          pose = this.computeAttackPose(fighter, move);
-        }
+        if (move) pose = this.computeAttackPose(fighter, move);
         break;
       default:
         break;
     }
 
-    this.pelvis.position.y = pose.pelvisY;
-    this.torso.rotation.z = pose.torsoLeanZ;
-    this.torso.rotation.y = pose.torsoTwistY;
-    this.head.rotation.z = pose.headNodZ;
+    // Apply pose angles to rigged humanoid skeleton using root-space retargeting
+    const hipsBone = this.bones.hips;
+    const pelvisDeltaY = pose.pelvisY - NEUTRAL_POSE.pelvisY;
+    if (hipsBone) {
+      hipsBone.node.position.y = hipsBone.restPos.y + pelvisDeltaY;
+    }
 
-    this.lShoulder.rotation.z = pose.lShoulderZ;
-    this.lShoulder.rotation.x = pose.lShoulderX;
-    this.lElbow.rotation.z = pose.lElbowZ;
+    const dHips = this.applyBone('hips', Quaternion.Identity(), Quaternion.Identity());
+    const dSpine = this.applyBone('spine', rotZYX(pose.torsoLeanZ * 0.45, pose.torsoTwistY * 0.45, 0), dHips);
+    const dChest = this.applyBone('chest', rotZYX(pose.torsoLeanZ, pose.torsoTwistY, 0), dSpine);
+    const dNeck = this.applyBone('neck', rotZYX(pose.headNodZ * 0.35, 0, 0), dChest);
+    const headLook = fighter.facing * 0.42;
+    this.applyBone('head', rotZYX(pose.headNodZ, headLook, 0), dNeck);
 
-    this.rShoulder.rotation.z = pose.rShoulderZ;
-    this.rShoulder.rotation.x = pose.rShoulderX;
-    this.rElbow.rotation.z = pose.rElbowZ;
+    const drop = this.armDropAngle;
+    const dShL = this.applyBone('shoulderL', dChest, dChest);
+    const dArmL = this.applyBone(
+      'upperArmL',
+      rotZYX(pose.lShoulderZ, pose.torsoTwistY * 0.5, pose.lShoulderX + drop),
+      dShL
+    );
+    this.applyBone('forearmL', dArmL.multiply(rotZYX(pose.lElbowZ, 0, 0)), dArmL);
 
-    this.lHip.rotation.z = pose.lHipZ;
-    this.lKnee.rotation.z = pose.lKneeZ;
-    this.rHip.rotation.z = pose.rHipZ;
-    this.rKnee.rotation.z = pose.rKneeZ;
+    const dShR = this.applyBone('shoulderR', dChest, dChest);
+    const dArmR = this.applyBone(
+      'upperArmR',
+      rotZYX(pose.rShoulderZ, pose.torsoTwistY * 0.5, -(pose.rShoulderX + drop)),
+      dShR
+    );
+    this.applyBone('forearmR', dArmR.multiply(rotZYX(pose.rElbowZ, 0, 0)), dArmR);
 
-    // Active smear arc visibility
+    const dThighL = this.applyBone('thighL', rotZYX(pose.lHipZ, 0, 0), dHips);
+    this.applyBone('shinL', dThighL.multiply(rotZYX(pose.lKneeZ, 0, 0)), dThighL);
+
+    const dThighR = this.applyBone('thighR', rotZYX(pose.rHipZ, 0, 0), dHips);
+    this.applyBone('shinR', dThighR.multiply(rotZYX(pose.rKneeZ, 0, 0)), dThighR);
+
+    // Active attack smear arc visibility
     const showSmear = fighter.state === 'ATTACK_ACTIVE' && move !== null && !move.isProjectile;
     this.smearMesh.isVisible = showSmear;
     if (showSmear && move) {
-      this.smearMesh.position.y = move.height === 'LOW' ? -0.35 : move.height === 'HIGH' ? 0.55 : 0.18;
+      this.smearMesh.position.y = move.height === 'LOW' ? 0.55 : move.height === 'HIGH' ? 1.48 : 1.1;
       this.smearMesh.rotation.z = move.id === 'df2_launcher' ? 1.1 : 0.25;
     }
 
-    // Ki aura (flame cones): armor = gold, rage/unblockable = fighter's aura colour
+    // Dragon Ball Ki flame aura cones
     const hasArmor =
       move?.armorFrames &&
       fighter.moveFrame >= move.armorFrames[0] &&
@@ -787,10 +846,5 @@ export class FighterRig {
         c.scaling.x = c.scaling.z = 0.85 + Math.cos(clockSeconds * 11 + i) * 0.15;
       }
     });
-
-    this.head.rotation.y = fighter.facing * 0.85 - pose.torsoTwistY;
-    if (this.tieMesh) {
-      this.tieMesh.rotation.z = -0.1 - Math.abs(pose.torsoLeanZ) * 0.5 + Math.sin(clockSeconds * 6) * 0.06;
-    }
   }
 }

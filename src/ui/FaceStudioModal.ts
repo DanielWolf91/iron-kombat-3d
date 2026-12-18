@@ -3,7 +3,8 @@ import {
   exportRosterJson,
   importRosterJson,
   loadCustomFighters,
-  saveCustomFighter
+  saveCustomFighter,
+  setCustomModelUrl
 } from '../data/customRoster.ts';
 import type { CustomFighterProfile } from '../data/customRoster.ts';
 import { CHARACTER_LIST } from '../data/characters/index.ts';
@@ -44,6 +45,7 @@ export class FaceStudioModal {
   private glasses = false;
   private beard = false;
   private editingId: string | null = null;
+  private pendingModelUrl: string | null = null;
 
   constructor(private cb: FaceStudioCallbacks) {
     this.root = document.createElement('div');
@@ -123,6 +125,12 @@ export class FaceStudioModal {
               <button type="button" class="fs-chip" id="btn-fs-beard">Broda</button>
             </div>
             <div class="fs-row">
+              <label>Model 3D</label>
+              <label class="compact-btn" for="input-custom-model" style="cursor:pointer">Wgraj .glb / .vrm (opcj.)</label>
+              <input type="file" id="input-custom-model" accept=".glb,.vrm,model/gltf-binary" style="display:none" />
+              <button type="button" class="compact-btn" id="btn-clear-custom-model" style="display:none">Domyślny anime</button>
+            </div>
+            <div class="fs-row">
               <button type="button" class="compact-btn primary" id="btn-save-custom-fighter">ZAPISZ WOJOWNIKA</button>
               <button type="button" class="compact-btn" id="btn-fs-apply-p1">ZAPISZ + UŻYJ JAKO P1</button>
               <button type="button" class="compact-btn" id="btn-fs-apply-p2">ZAPISZ + UŻYJ JAKO P2/CPU</button>
@@ -169,6 +177,8 @@ export class FaceStudioModal {
     on('#btn-fs-headband', 'click', () => { this.headband = !this.headband; this.syncChips(); });
     on('#btn-fs-glasses', 'click', () => { this.glasses = !this.glasses; this.syncChips(); });
     on('#btn-fs-beard', 'click', () => { this.beard = !this.beard; this.syncChips(); });
+    on('#input-custom-model', 'change', (e) => this.onModelUpload(e));
+    on('#btn-clear-custom-model', 'click', () => this.clearPendingModel());
     on('#btn-save-custom-fighter', 'click', () => this.save(null));
     on('#btn-fs-apply-p1', 'click', () => this.save(1));
     on('#btn-fs-apply-p2', 'click', () => this.save(2));
@@ -242,6 +252,34 @@ export class FaceStudioModal {
     this.updatePreview();
   }
 
+  private onModelUpload(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const low = file.name.toLowerCase();
+    if (!low.endsWith('.glb') && !low.endsWith('.vrm')) {
+      this.status('Obsługiwane formaty modelu 3D to .glb i .vrm.', true);
+      input.value = '';
+      return;
+    }
+    if (this.pendingModelUrl?.startsWith('blob:')) {
+      URL.revokeObjectURL(this.pendingModelUrl);
+    }
+    this.pendingModelUrl = URL.createObjectURL(file);
+    this.$<HTMLElement>('#btn-clear-custom-model').style.display = 'inline-flex';
+    this.status(`Wczytano model 3D (${file.name}) dla tej sesji.`);
+    input.value = '';
+  }
+
+  private clearPendingModel(): void {
+    if (this.pendingModelUrl?.startsWith('blob:')) {
+      URL.revokeObjectURL(this.pendingModelUrl);
+    }
+    this.pendingModelUrl = null;
+    this.$<HTMLElement>('#btn-clear-custom-model').style.display = 'none';
+    this.status('Przywrócono domyślny model anime.');
+  }
+
   private save(applyTo: 1 | 2 | null): void {
     const name = this.$<HTMLInputElement>('#input-fighter-name').value.trim();
     if (!name) {
@@ -274,6 +312,11 @@ export class FaceStudioModal {
     if (!saveCustomFighter(profile)) {
       this.status('Brak miejsca w localStorage — usuń kogoś lub zmniejsz zdjęcie.', true);
       return;
+    }
+    if (this.pendingModelUrl) {
+      setCustomModelUrl(profile.id, this.pendingModelUrl);
+      this.pendingModelUrl = null;
+      this.$<HTMLElement>('#btn-clear-custom-model').style.display = 'none';
     }
     this.editingId = null;
     this.status(`Zapisano: ${profile.displayName}`);

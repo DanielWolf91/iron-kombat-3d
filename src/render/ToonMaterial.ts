@@ -3,17 +3,19 @@ import {
   Color3,
   Constants,
   Effect,
+  MaterialPluginBase,
+  PBRMaterial,
   RawTexture,
   ShaderMaterial,
+  StandardMaterial,
   Texture,
   Vector3
 } from '@babylonjs/core';
-import type { AbstractMesh, BaseTexture, Scene } from '@babylonjs/core';
+import type { AbstractMesh, BaseTexture, MaterialDefines, Scene } from '@babylonjs/core';
 
 /**
- * Cel-shading (anime) material: 3 diffuse bands + stepped rim light,
- * optionally textured (used for toon face plates). Outlines use Babylon's
- * OutlineRenderer (inverted-hull) via applyInkOutline().
+ * Cel-shading (anime) ShaderMaterial for arena/static props + MaterialPluginBase
+ * ToonCelPlugin for rigged StandardMaterials (supports full hardware skinning + outlines).
  */
 const VERT = `
 precision highp float;
@@ -149,4 +151,100 @@ export function applyInkOutline(mesh: AbstractMesh, width = 0.022, color = '#080
   mesh.renderOutline = true;
   mesh.outlineWidth = width;
   mesh.outlineColor = Color3.FromHexString(color);
+}
+
+/**
+ * StandardMaterial plugin that applies 3-band Dragon Ball / FighterZ cel-shading
+ * + dark-ink-preserving Fresnel rim light while preserving bone skinning & OutlineRenderer.
+ */
+export class ToonCelPlugin extends MaterialPluginBase {
+  private _enabled = true;
+
+  constructor(material: StandardMaterial) {
+    super(material, 'ToonCel', 200, { TOON_CEL: false });
+    this._enable(true);
+  }
+
+  getClassName(): string {
+    return 'ToonCelPlugin';
+  }
+
+  prepareDefines(defines: MaterialDefines): void {
+    defines['TOON_CEL'] = this._enabled;
+  }
+
+  getCustomCode(shaderType: string) {
+    if (shaderType !== 'fragment') return null;
+    return {
+      CUSTOM_FRAGMENT_BEFORE_FOG: `#ifdef TOON_CEL
+        vec3 ikBaseCol = baseColor.rgb * diffuseColor;
+        float ikDot = dot(normalize(normalW), normalize(vec3(0.32, 0.86, -0.48)));
+        float ikBand = ikDot > 0.30 ? 1.0 : (ikDot > -0.15 ? 0.70 : 0.44);
+        vec3 ikShadowTint = mix(vec3(0.75, 0.71, 0.88), vec3(1.0), smoothstep(0.40, 1.0, ikBand));
+        float ikInkMask = smoothstep(0.10, 0.22, max(ikBaseCol.r, max(ikBaseCol.g, ikBaseCol.b)));
+        float ikRim = smoothstep(0.64, 0.69, 1.0 - max(dot(normalize(normalW), viewDirectionW), 0.0)) * clamp(ikDot + 0.55, 0.0, 1.0);
+        color.rgb = ikBaseCol * ikBand * ikShadowTint + vec3(1.0, 0.90, 0.78) * ikRim * 0.42 * ikInkMask;
+      #endif`
+    };
+  }
+}
+
+export interface ConvertedToonResult {
+  faceMat: StandardMaterial | null;
+  materials: StandardMaterial[];
+}
+
+/** Converts imported glTF PBRMaterials into cel-shaded StandardMaterials + ink outlines. */
+export function convertGlbMaterialsToToon(
+  meshes: AbstractMesh[],
+  scene: Scene,
+  outlineWidth = 0.011
+): ConvertedToonResult {
+  const matCache = new Map<string, StandardMaterial>();
+  let faceMat: StandardMaterial | null = null;
+  const materials: StandardMaterial[] = [];
+
+  for (const mesh of meshes) {
+    if (!mesh.material || mesh.getTotalVertices() === 0) continue;
+    const orig = mesh.material;
+    let std = matCache.get(orig.uniqueId.toString());
+
+    if (!std) {
+      if (orig instanceof StandardMaterial) {
+        std = orig;
+        if (!std.pluginManager?.getPlugin('ToonCel')) {
+          new ToonCelPlugin(std).markAllDefinesAsDirty();
+        }
+      } else {
+        std = new StandardMaterial(`${orig.name}_toon`, scene);
+        if (orig instanceof PBRMaterial) {
+          std.diffuseTexture = orig.albedoTexture;
+          std.diffuseColor = orig.albedoColor ? orig.albedoColor.clone() : Color3.White();
+          if (orig.opacityTexture) std.opacityTexture = orig.opacityTexture;
+        } else {
+          std.diffuseColor = Color3.White();
+        }
+        std.specularColor = Color3.Black();
+        std.ambientColor = Color3.Black();
+        std.backFaceCulling = true;
+        new ToonCelPlugin(std).markAllDefinesAsDirty();
+        orig.dispose(false, false);
+      }
+      matCache.set(orig.uniqueId.toString(), std);
+      materials.push(std);
+      if (orig.name.includes('Mat_Face') || orig.name.toLowerCase().includes('face')) {
+        faceMat = std;
+      }
+    }
+
+    mesh.material = std;
+    const isThin = mesh.name.includes('Acc_Glasses');
+    if (isThin) {
+      applyInkOutline(mesh, 0.004, '#08090d');
+    } else {
+      applyInkOutline(mesh, outlineWidth, '#08090d');
+    }
+  }
+
+  return { faceMat, materials };
 }

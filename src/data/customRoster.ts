@@ -82,7 +82,26 @@ export function saveCustomFighter(profile: CustomFighterProfile): boolean {
   return persist(list);
 }
 
+const sessionModelUrls = new Map<string, string>();
+
+export function setCustomModelUrl(id: string, url: string | null): void {
+  const prev = sessionModelUrls.get(id);
+  if (prev && prev !== url && prev.startsWith('blob:')) {
+    URL.revokeObjectURL(prev);
+  }
+  if (url) {
+    sessionModelUrls.set(id, url);
+  } else {
+    sessionModelUrls.delete(id);
+  }
+}
+
+export function getCustomModelUrl(id: string): string | undefined {
+  return sessionModelUrls.get(id);
+}
+
 export function deleteCustomFighter(id: string): void {
+  setCustomModelUrl(id, null);
   persist(loadCustomFighters().filter((f) => f.id !== id));
 }
 
@@ -114,6 +133,7 @@ export function profileToAppearance(p: CustomFighterProfile): FighterAppearance 
     headband: p.headband,
     glasses: p.glasses,
     beard: p.beard,
-    auraColor: p.auraColor
+    auraColor: p.auraColor,
+    customModelUrl: sessionModelUrls.get(p.id)
   };
 }

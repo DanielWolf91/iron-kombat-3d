@@ -43,6 +43,7 @@ export interface FighterAppearance {
   glasses?: boolean;
   beard?: boolean;
   auraColor?: AuraColorId;
+  customModelUrl?: string;
 }
 
 export type GameMode = 'VS_AI' | 'LOCAL_2P' | 'TRAINING';
