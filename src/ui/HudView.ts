@@ -50,7 +50,9 @@ export class HudView {
   private bannerClass = 'center-banner hidden';
   private bannerTtlMs = 0;
 
-  constructor(onPauseClick: () => void) {
+  private touchToggleBtn: HTMLElement;
+
+  constructor(onPauseClick: () => void, onToggleTouchClick?: () => boolean) {
     this.root = document.createElement('div');
     this.root.className = 'hud-layer hidden';
     this.root.id = 'hud-layer';
@@ -74,7 +76,10 @@ export class HudView {
         <div class="hud-center-timer">
           <div class="round-label" id="hud-round-label">ROUND 1</div>
           <div class="timer-box" id="hud-timer">99</div>
-          <button type="button" class="btn-pause-hud interactive" id="btn-hud-pause">PAUZA [ESC]</button>
+          <div class="hud-center-actions">
+            <button type="button" class="btn-pause-hud interactive" id="btn-hud-pause">PAUZA</button>
+            <button type="button" class="btn-pause-hud btn-touch-toggle interactive" id="btn-hud-touch" title="Pokaż / ukryj sterowanie dotykowe">PAD</button>
+          </div>
         </div>
 
         <div class="fighter-hud p2">
@@ -166,8 +171,18 @@ export class HudView {
     this.p2RageBadge = this.root.querySelector('#hud-p2-rage')!;
     this.centerBanner = this.root.querySelector('#hud-center-banner')!;
     this.controlsHint = this.root.querySelector('#hud-controls-hint')!;
+    this.touchToggleBtn = this.root.querySelector('#btn-hud-touch')!;
 
     this.root.querySelector('#btn-hud-pause')?.addEventListener('click', onPauseClick);
+    this.touchToggleBtn.addEventListener('click', () => {
+      if (!onToggleTouchClick) return;
+      const active = onToggleTouchClick();
+      this.setTouchToggleActive(active);
+    });
+  }
+
+  setTouchToggleActive(active: boolean): void {
+    this.touchToggleBtn.classList.toggle('active', active);
   }
 
   setVisible(visible: boolean): void {

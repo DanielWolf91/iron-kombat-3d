@@ -3,6 +3,7 @@ import type { InputState } from '../engine/types.ts';
 
 export class InputController {
   private keys = new Set<string>();
+  private virtualP1: InputState = createEmptyInput();
 
   constructor(
     private onTogglePause: () => void,
@@ -13,6 +14,14 @@ export class InputController {
     window.addEventListener('keydown', this.handleKeyDown);
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('blur', this.handleBlur);
+  }
+
+  setVirtualInput(state: InputState): void {
+    this.virtualP1 = { ...state };
+  }
+
+  clearVirtualInput(): void {
+    this.virtualP1 = createEmptyInput();
   }
 
   private handleKeyDown = (e: KeyboardEvent): void => {
@@ -53,6 +62,7 @@ export class InputController {
 
   private handleBlur = (): void => {
     this.keys.clear();
+    this.clearVirtualInput();
   };
 
   private readGamepad(padIndex: number, target: InputState): void {
@@ -81,18 +91,18 @@ export class InputController {
 
   pollPlayer1(): InputState {
     const input = createEmptyInput();
-    if (this.keys.has('KeyA')) input.left = true;
-    if (this.keys.has('KeyD')) input.right = true;
-    if (this.keys.has('KeyW')) input.up = true;
-    if (this.keys.has('KeyS')) input.down = true;
-    if (this.keys.has('KeyQ')) input.sidestepIn = true;
-    if (this.keys.has('KeyE')) input.sidestepOut = true;
-    if (this.keys.has('KeyU')) input.p1 = true;
-    if (this.keys.has('KeyI')) input.p2 = true;
-    if (this.keys.has('KeyJ')) input.k1 = true;
-    if (this.keys.has('KeyK')) input.k2 = true;
-    if (this.keys.has('KeyL')) input.throwBtn = true;
-    if (this.keys.has('KeyO')) input.exBtn = true;
+    if (this.keys.has('KeyA') || this.virtualP1.left) input.left = true;
+    if (this.keys.has('KeyD') || this.virtualP1.right) input.right = true;
+    if (this.keys.has('KeyW') || this.virtualP1.up) input.up = true;
+    if (this.keys.has('KeyS') || this.virtualP1.down) input.down = true;
+    if (this.keys.has('KeyQ') || this.virtualP1.sidestepIn) input.sidestepIn = true;
+    if (this.keys.has('KeyE') || this.virtualP1.sidestepOut) input.sidestepOut = true;
+    if (this.keys.has('KeyU') || this.virtualP1.p1) input.p1 = true;
+    if (this.keys.has('KeyI') || this.virtualP1.p2) input.p2 = true;
+    if (this.keys.has('KeyJ') || this.virtualP1.k1) input.k1 = true;
+    if (this.keys.has('KeyK') || this.virtualP1.k2) input.k2 = true;
+    if (this.keys.has('KeyL') || this.virtualP1.throwBtn) input.throwBtn = true;
+    if (this.keys.has('KeyO') || this.virtualP1.exBtn) input.exBtn = true;
 
     this.readGamepad(0, input);
     return input;

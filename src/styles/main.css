@@ -77,7 +77,11 @@ body {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 16px 24px 18px;
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
   pointer-events: none;
 }
 
@@ -1340,3 +1344,619 @@ body {
 .fs-status.err {
   color: var(--crimson-bright);
 }
+
+/* ===== HUD Center Actions & Touch Toggle ===== */
+.hud-center-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.btn-touch-toggle.active {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: rgba(245, 158, 11, 0.16);
+}
+
+/* ===== Mobile Touch Controls (Multi-Touch Fighting Pad) ===== */
+.touch-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-left-cluster {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: max(46px, calc(env(safe-area-inset-bottom) + 42px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.touch-right-cluster {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(46px, calc(env(safe-area-inset-bottom) + 42px));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.touch-sidestep-row,
+.touch-special-row {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.touch-dpad {
+  position: relative;
+  width: 146px;
+  height: 146px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(21, 24, 34, 0.56) 0%, rgba(10, 11, 16, 0.42) 100%);
+  border: 2px solid rgba(243, 241, 237, 0.28);
+  box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.6), 0 6px 20px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.touch-dpad.active {
+  border-color: rgba(245, 158, 11, 0.75);
+}
+
+.dpad-dir {
+  position: absolute;
+  font-size: 0.9rem;
+  color: rgba(243, 241, 237, 0.42);
+  pointer-events: none;
+  transition: color 0.08s ease, transform 0.08s ease;
+}
+
+.dpad-dir.up { top: 10px; left: 50%; transform: translateX(-50%); }
+.dpad-dir.down { bottom: 10px; left: 50%; transform: translateX(-50%); }
+.dpad-dir.left { left: 12px; top: 50%; transform: translateY(-50%); }
+.dpad-dir.right { right: 12px; top: 50%; transform: translateY(-50%); }
+
+.dpad-dir.active {
+  color: var(--gold);
+  text-shadow: 0 0 10px rgba(245, 158, 11, 0.9);
+}
+
+.touch-dpad-knob {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(245, 158, 11, 0.5), rgba(32, 37, 51, 0.88));
+  border: 2px solid rgba(245, 158, 11, 0.7);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.touch-btn {
+  pointer-events: auto;
+  touch-action: none;
+  font-family: var(--font-hud);
+  color: var(--ivory);
+  background: rgba(16, 19, 28, 0.64);
+  border: 2px solid rgba(243, 241, 237, 0.34);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.06s ease, background 0.06s ease, border-color 0.06s ease;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+}
+
+.touch-btn.pressed {
+  transform: scale(0.91);
+  border-color: var(--gold);
+  background: rgba(245, 158, 11, 0.32);
+}
+
+.touch-ss {
+  min-width: 64px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  border-color: rgba(56, 189, 248, 0.5);
+  color: #bae6fd;
+}
+
+.touch-ss.pressed {
+  background: rgba(56, 189, 248, 0.34);
+  border-color: #38bdf8;
+}
+
+.touch-special {
+  min-width: 66px;
+  height: 44px;
+  border-radius: 12px;
+  padding: 0 10px;
+}
+
+.touch-throw {
+  border-color: rgba(245, 158, 11, 0.58);
+}
+
+.touch-ex {
+  border-color: rgba(56, 189, 248, 0.58);
+}
+
+.touch-ex.ex-ready {
+  border-color: #38bdf8;
+  background: rgba(2, 132, 199, 0.42);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.55);
+}
+
+.touch-ex.rage-ready {
+  border-color: var(--crimson-bright);
+  background: rgba(201, 35, 50, 0.55);
+  animation: pulseRage 0.55s infinite alternate;
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.7);
+}
+
+.touch-diamond {
+  position: relative;
+  width: 158px;
+  height: 158px;
+  pointer-events: none;
+}
+
+.touch-atk {
+  position: absolute;
+  width: 62px;
+  height: 62px;
+  border-radius: 50%;
+}
+
+.touch-atk.lp { top: 0; left: 50%; transform: translateX(-50%); border-color: rgba(56, 189, 248, 0.72); }
+.touch-atk.rp { right: 0; top: 50%; transform: translateY(-50%); border-color: rgba(245, 158, 11, 0.78); }
+.touch-atk.lk { left: 0; top: 50%; transform: translateY(-50%); border-color: rgba(34, 197, 94, 0.72); }
+.touch-atk.rk { bottom: 0; left: 50%; transform: translateX(-50%); border-color: rgba(239, 68, 68, 0.78); }
+
+.touch-atk.lp.pressed { transform: translateX(-50%) scale(0.91); }
+.touch-atk.rp.pressed { transform: translateY(-50%) scale(0.91); }
+.touch-atk.lk.pressed { transform: translateY(-50%) scale(0.91); }
+.touch-atk.rk.pressed { transform: translateX(-50%) scale(0.91); }
+
+.tb-main {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.touch-special .tb-main {
+  font-size: 0.82rem;
+}
+
+.tb-sub {
+  font-size: 0.56rem;
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+  color: rgba(243, 241, 237, 0.76);
+  margin-top: 2px;
+}
+
+/* Rotate Hint Banner (only visible in narrow portrait mode) */
+.rotate-hint-banner {
+  display: none;
+  position: absolute;
+  top: max(92px, calc(env(safe-area-inset-top) + 84px));
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(16, 19, 28, 0.92);
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  padding: 6px 12px;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  color: #fde68a;
+  pointer-events: auto;
+  white-space: nowrap;
+  z-index: 16;
+}
+
+.rotate-hint-banner.dismissed {
+  display: none !important;
+}
+
+.rotate-hint-close {
+  background: transparent;
+  border: 1px solid rgba(253, 230, 138, 0.4);
+  color: var(--ivory);
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 0.7rem;
+  padding: 0;
+}
+
+/* Hide desktop keyboard hints while touch pad is visible */
+body.touch-controls-active .controls-hint-strip {
+  display: none;
+}
+
+body.touch-controls-active .meter-block {
+  width: 42%;
+}
+
+/* ===== Phone Scaling: Landscape (short height) ===== */
+@media (max-height: 540px) and (orientation: landscape) {
+  .hud-layer {
+    padding:
+      max(6px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+  }
+
+  .hud-top {
+    grid-template-columns: 1fr 86px 1fr;
+    gap: 8px;
+  }
+
+  .hud-portrait {
+    width: 34px;
+    height: 34px;
+    border-width: 2px;
+  }
+
+  .fighter-name {
+    font-size: 0.88rem;
+  }
+
+  .hp-shell {
+    height: 18px;
+    border-width: 1.5px;
+  }
+
+  .hp-value {
+    font-size: 0.62rem;
+  }
+
+  .round-pip {
+    width: 11px;
+    height: 11px;
+  }
+
+  .timer-box {
+    width: 68px;
+    height: 40px;
+    font-size: 1.35rem;
+  }
+
+  .round-label {
+    font-size: 0.58rem;
+  }
+
+  .btn-pause-hud {
+    padding: 2px 7px;
+    font-size: 0.58rem;
+  }
+
+  .side-callout-col {
+    width: 160px;
+  }
+
+  .combo-hits {
+    font-size: 1.15rem;
+  }
+
+  .combo-dmg {
+    font-size: 0.66rem;
+  }
+
+  .tactical-tag {
+    font-size: 0.62rem;
+    padding: 2px 7px;
+  }
+
+  .center-banner {
+    font-size: clamp(1.4rem, 5vw, 2.2rem);
+    padding: 8px 24px;
+  }
+
+  .meter-meta {
+    font-size: 0.58rem;
+  }
+
+  .ex-segments {
+    height: 10px;
+  }
+
+  .touch-left-cluster,
+  .touch-right-cluster {
+    bottom: max(26px, calc(env(safe-area-inset-bottom) + 22px));
+    gap: 6px;
+  }
+
+  .touch-dpad {
+    width: 124px;
+    height: 124px;
+  }
+
+  .touch-dpad-knob {
+    width: 48px;
+    height: 48px;
+  }
+
+  .touch-diamond {
+    width: 136px;
+    height: 136px;
+  }
+
+  .touch-atk {
+    width: 52px;
+    height: 52px;
+  }
+
+  .touch-ss {
+    min-width: 54px;
+    height: 30px;
+    font-size: 0.66rem;
+  }
+
+  .touch-special {
+    min-width: 58px;
+    height: 36px;
+  }
+
+  .menu-screen {
+    padding: 12px 16px;
+    overflow-y: auto;
+    justify-content: flex-start;
+  }
+
+  .main-menu-layout {
+    gap: 18px;
+  }
+
+  .hero-title {
+    font-size: clamp(1.8rem, 6vh, 2.5rem);
+  }
+
+  .hero-subtitle {
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  .action-btn {
+    padding: 10px 16px;
+    font-size: 0.86rem;
+  }
+
+  .char-select-panel,
+  .modal-card,
+  .fs-panel {
+    padding: 12px 16px;
+    gap: 10px;
+    max-height: 94dvh;
+    overflow-y: auto;
+  }
+
+  .input-history-panel {
+    top: 72px;
+    left: 10px;
+    width: 125px;
+    padding: 5px 6px;
+    font-size: 0.62rem;
+  }
+
+  .training-controls-panel {
+    top: 72px;
+    right: 10px;
+    width: 170px;
+    padding: 6px 8px;
+    gap: 5px;
+  }
+
+  .framedata-bar-panel {
+    min-width: 220px;
+    bottom: 24px;
+    padding: 4px 8px;
+  }
+}
+
+/* ===== Phone Scaling: Portrait ===== */
+@media (max-width: 640px) and (orientation: portrait) {
+  .rotate-hint-banner {
+    display: flex;
+  }
+
+  .hud-layer {
+    padding:
+      max(8px, env(safe-area-inset-top))
+      max(10px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-left));
+  }
+
+  .hud-top {
+    grid-template-columns: 1fr 70px 1fr;
+    gap: 6px;
+  }
+
+  .hud-portrait {
+    width: 30px;
+    height: 30px;
+    border-width: 2px;
+  }
+
+  .fighter-name {
+    font-size: 0.78rem;
+    letter-spacing: 0.06em;
+  }
+
+  .fighter-tag {
+    display: none;
+  }
+
+  .hp-shell {
+    height: 16px;
+    border-width: 1.5px;
+  }
+
+  .hp-value {
+    font-size: 0.58rem;
+  }
+
+  .round-pip {
+    width: 10px;
+    height: 10px;
+  }
+
+  .timer-box {
+    width: 62px;
+    height: 38px;
+    font-size: 1.25rem;
+  }
+
+  .round-label {
+    font-size: 0.54rem;
+    letter-spacing: 0.08em;
+  }
+
+  .hud-center-actions {
+    gap: 4px;
+  }
+
+  .btn-pause-hud {
+    padding: 2px 5px;
+    font-size: 0.56rem;
+    letter-spacing: 0.04em;
+  }
+
+  .side-callout-col {
+    width: 120px;
+  }
+
+  .combo-hits {
+    font-size: 1.05rem;
+  }
+
+  .meter-meta {
+    font-size: 0.56rem;
+  }
+
+  .ex-segments {
+    height: 10px;
+  }
+
+  .touch-left-cluster {
+    left: max(10px, env(safe-area-inset-left));
+    bottom: max(38px, calc(env(safe-area-inset-bottom) + 34px));
+  }
+
+  .touch-right-cluster {
+    right: max(10px, env(safe-area-inset-right));
+    bottom: max(38px, calc(env(safe-area-inset-bottom) + 34px));
+  }
+
+  .touch-dpad {
+    width: 128px;
+    height: 128px;
+  }
+
+  .touch-dpad-knob {
+    width: 48px;
+    height: 48px;
+  }
+
+  .touch-diamond {
+    width: 140px;
+    height: 140px;
+  }
+
+  .touch-atk {
+    width: 54px;
+    height: 54px;
+  }
+
+  .touch-ss {
+    min-width: 56px;
+    height: 32px;
+    font-size: 0.68rem;
+  }
+
+  .touch-special {
+    min-width: 60px;
+    height: 38px;
+  }
+
+  .menu-screen {
+    padding: 14px;
+    overflow-y: auto;
+    justify-content: flex-start;
+  }
+
+  .char-select-panel,
+  .modal-card,
+  .fs-panel {
+    padding: 14px;
+    gap: 12px;
+    max-height: 92dvh;
+    overflow-y: auto;
+  }
+
+  .char-card-row {
+    grid-template-columns: 1fr;
+  }
+
+  .input-history-panel {
+    top: 78px;
+    left: 8px;
+    width: 112px;
+    padding: 5px 6px;
+  }
+
+  .training-controls-panel {
+    top: 78px;
+    right: 8px;
+    width: 156px;
+    padding: 6px 8px;
+  }
+
+  .framedata-bar-panel {
+    min-width: calc(100vw - 24px);
+    max-width: calc(100vw - 24px);
+    bottom: 204px;
+    padding: 5px 8px;
+  }
+
+  .framedata-metrics {
+    font-size: 0.6rem;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+}
+
+/* Hide touch controls hint on pure touch screens even before match starts */
+@media (pointer: coarse) {
+  .controls-hint-strip {
+    display: none;
+  }
+}
+

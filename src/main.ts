@@ -10,6 +10,7 @@ import { HudView } from './ui/HudView.ts';
 import { FaceStudioModal } from './ui/FaceStudioModal.ts';
 import type { FighterAppearance } from './engine/types.ts';
 import { MenuController } from './ui/MenuController.ts';
+import { TouchControls } from './ui/TouchControls.ts';
 import { TrainingOverlay } from './ui/TrainingOverlay.ts';
 
 function bootstrap(): void {
@@ -40,7 +41,15 @@ function bootstrap(): void {
   let inMenu = true;
   let paused = false;
 
-  const hud = new HudView(() => togglePause());
+  const touchControls = new TouchControls(
+    (state) => inputController.setVirtualInput(state),
+    () => audio.unlock()
+  );
+
+  const hud = new HudView(
+    () => togglePause(),
+    () => touchControls.toggleManual()
+  );
   const trainingUi = new TrainingOverlay((patch) => {
     engine.setTrainingConfig(patch);
   });
@@ -70,11 +79,15 @@ function bootstrap(): void {
       hud.setVisible(true);
       inMenu = false;
       paused = false;
+      touchControls.setInMatch(true);
+      hud.setTouchToggleActive(touchControls.shouldShow());
       menus.showScreen('IN_GAME');
       audio.setIntenseMusic(false);
     },
     onResume: () => {
       paused = false;
+      touchControls.setInMatch(!inMenu);
+      hud.setTouchToggleActive(touchControls.shouldShow());
       menus.showScreen('IN_GAME');
     },
     onRematch: () => {
@@ -84,12 +97,15 @@ function bootstrap(): void {
       engine.resetMatch();
       hud.resetBanners();
       hud.setVisible(true);
+      touchControls.setInMatch(true);
+      hud.setTouchToggleActive(touchControls.shouldShow());
       menus.showScreen('IN_GAME');
       audio.setIntenseMusic(false);
     },
     onGoCharSelect: () => {
       paused = false;
       inMenu = true;
+      touchControls.setInMatch(false);
       engine.setTrainingConfig({ enabled: false, showHitboxes: false });
       engine.resetTrainingPositions();
       hud.setVisible(false);
@@ -99,6 +115,7 @@ function bootstrap(): void {
     onReturnMainMenu: () => {
       paused = false;
       inMenu = true;
+      touchControls.setInMatch(false);
       engine.setTrainingConfig({ enabled: false, showHitboxes: false });
       engine.resetTrainingPositions();
       hud.setVisible(false);
@@ -119,6 +136,7 @@ function bootstrap(): void {
   const togglePause = () => {
     if (inMenu) return;
     paused = !paused;
+    touchControls.setInMatch(!paused);
     if (paused) {
       menus.showScreen('PAUSE', { fromMenu: false });
     } else {
@@ -145,7 +163,7 @@ function bootstrap(): void {
     }
   );
 
-  uiRoot.append(hud.root, trainingUi.root, menus.root, faceStudio.root);
+  uiRoot.append(hud.root, touchControls.root, trainingUi.root, menus.root, faceStudio.root);
   menus.showScreen('MAIN_MENU');
 
   let lastTime = performance.now();
@@ -180,6 +198,7 @@ function bootstrap(): void {
         const matchEnd = frameEvents.find((e) => e.type === 'MATCH_END');
         if (matchEnd && matchEnd.type === 'MATCH_END') {
           paused = true;
+          touchControls.setInMatch(false);
           menus.showScreen('POST_MATCH', { winnerId: matchEnd.winnerId });
         }
       }
@@ -197,6 +216,7 @@ function bootstrap(): void {
     if (!inMenu) {
       hud.update(snap, activeMode, rawDt * 1000);
       trainingUi.update(snap);
+      touchControls.setMeterState(snap.p1.exMeter, snap.p1.rageActive);
     }
 
     requestAnimationFrame(loop);
