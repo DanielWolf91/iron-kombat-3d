@@ -29,7 +29,7 @@ export type HitHeight = 'HIGH' | 'MID' | 'LOW' | 'THROW' | 'UNBLOCKABLE';
 
 export type MoveCategory = 'NORMAL' | 'SPECIAL' | 'EX' | 'THROW' | 'SUPER' | 'FINISHER';
 
-export type CharacterId = 'kaze' | 'vex' | 'marcus';
+export type CharacterId = 'kaze' | 'vex' | 'marcus' | 'nova';
 
 export type HairStyle = 'SPIKY' | 'SLICK' | 'PONYTAIL' | 'BALD' | 'MASKED';
 
@@ -37,6 +37,8 @@ export type AuraColorId = 'crimson' | 'gold' | 'cyan' | 'emerald';
 
 export interface FighterAppearance {
   displayName?: string;
+  jobTitle?: string;
+  suitColor?: string;
   faceDataUrl?: string;
   hairStyle?: HairStyle;
   headband?: boolean;
@@ -288,6 +290,9 @@ export type CombatEvent =
   | { type: 'THROW_START'; attackerId: 1 | 2; x: number; y: number; z: number }
   | { type: 'THROW_TECH'; x: number; y: number; z: number }
   | { type: 'WALL_SPLAT'; defenderId: 1 | 2; x: number; y: number; z: number }
+  | { type: 'STAGE_BREAK'; defenderId: 1 | 2; x: number; y: number; z: number }
+  | { type: 'PARRY'; defenderId: 1 | 2; attackerId: 1 | 2; x: number; y: number; z: number }
+  | { type: 'COMBO_BREAKER'; defenderId: 1 | 2; attackerId: 1 | 2; x: number; y: number; z: number }
   | { type: 'KNOCKDOWN'; defenderId: 1 | 2; x: number; y: number; z: number }
   | { type: 'SUPER_FREEZE'; attackerId: 1 | 2; duration: number; moveName: string }
   | { type: 'PROJECTILE_SPAWN'; ownerId: 1 | 2; x: number; y: number; z: number }

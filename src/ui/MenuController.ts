@@ -19,6 +19,7 @@ export interface MenuCallbacks {
   ) => void;
   onSelectArena: (arenaId: ArenaId) => void;
   onOpenFaceStudio: () => void;
+  onOpenModes: (tab: 'ARCADE' | 'TRIALS' | 'TOURNAMENT' | 'ONLINE') => void;
   onSelectPreviewChars: (
     p1: CharacterId,
     p2: CharacterId,
@@ -135,17 +136,33 @@ export class MenuController {
     this.mainMenuEl.innerHTML = `
       <div class="main-menu-layout">
         <div class="hero-brand">
-          <div class="hero-kicker">CRIMSON SANCTUM · 60 FPS COMBAT ENGINE</div>
+          <div class="hero-kicker">SELLOKEN NX · 60 FPS COMBAT ENGINE</div>
           <h1 class="hero-title">SELLOKEN <span>NX</span></h1>
           <p class="hero-subtitle">
-            Połączenie precyzji 3D w stylu Tekken 3 (sidestep, launchery, juggling, wall splat)
-            z brutalnością Mortal Kombat (pociski, EX, Rage Art i bezlitosne Finishery).
+            Połączenie precyzji 3D w stylu Tekken 3 (sidestep, parry, launchery, juggling, stage break)
+            z brutalnością Mortal Kombat (pociski, EX, Combo Breaker, Rage Art i 12 Finisherów).
           </p>
         </div>
         <nav class="menu-nav" aria-label="Menu główne">
           <button type="button" class="action-btn" id="btn-mode-vs-ai">
-            <span>ARCADE VS AI</span>
+            <span>VS AI</span>
             <span class="btn-sub">BO3 · 3 POZIOMY</span>
+          </button>
+          <button type="button" class="action-btn" id="btn-open-arcade">
+            <span>ARCADE LADDER</span>
+            <span class="btn-sub">4 WALKI + BOSS</span>
+          </button>
+          <button type="button" class="action-btn" id="btn-open-tournament">
+            <span>TURNIEJ FIRMOWY</span>
+            <span class="btn-sub">DRABINKA 4 / 8 / 16</span>
+          </button>
+          <button type="button" class="action-btn" id="btn-open-trials">
+            <span>COMBO TRIALS</span>
+            <span class="btn-sub">WYZWANIA · GWIAZDKI</span>
+          </button>
+          <button type="button" class="action-btn" id="btn-open-online">
+            <span>ONLINE P2P</span>
+            <span class="btn-sub">WebRTC · BEZ SERWERA</span>
           </button>
           <button type="button" class="action-btn" id="btn-mode-local-2p">
             <span>LOCAL 2P VERSUS</span>
@@ -171,6 +188,22 @@ export class MenuController {
       this.audio.unlock();
       this.selectedMode = 'VS_AI';
       this.showScreen('CHAR_SELECT');
+    });
+    this.mainMenuEl.querySelector('#btn-open-arcade')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.callbacks.onOpenModes('ARCADE');
+    });
+    this.mainMenuEl.querySelector('#btn-open-tournament')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.callbacks.onOpenModes('TOURNAMENT');
+    });
+    this.mainMenuEl.querySelector('#btn-open-trials')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.callbacks.onOpenModes('TRIALS');
+    });
+    this.mainMenuEl.querySelector('#btn-open-online')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.callbacks.onOpenModes('ONLINE');
     });
     this.mainMenuEl.querySelector('#btn-mode-local-2p')?.addEventListener('click', () => {
       this.audio.unlock();

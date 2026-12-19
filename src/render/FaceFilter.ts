@@ -148,7 +148,8 @@ const portraitCache = new Map<string, string>();
 const PORTRAIT_STYLE: Record<CharacterId, { bg: string; skin: string; hair: string; accent: string; kind: string }> = {
   kaze: { bg: '#7f1d1d', skin: '#f0c19a', hair: '#15171f', accent: '#dc2626', kind: 'headband' },
   vex: { bg: '#78350f', skin: '#aeb4c0', hair: '#14161e', accent: '#fbbf24', kind: 'mask' },
-  marcus: { bg: '#1e3a5f', skin: '#e0ac8a', hair: '#3a2a1e', accent: '#b91c1c', kind: 'glasses' }
+  marcus: { bg: '#1e3a5f', skin: '#e0ac8a', hair: '#3a2a1e', accent: '#b91c1c', kind: 'glasses' },
+  nova: { bg: '#1e1b4b', skin: '#e8c4a6', hair: '#0ea5e9', accent: '#c084fc', kind: 'headband' }
 };
 
 /** Procedural anime-style 256×256 portrait (no assets needed). Cached. */

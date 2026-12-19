@@ -280,12 +280,12 @@ export class TouchControls {
     }
   }
 
-  setMeterState(exMeter: number, rageActive: boolean): void {
+  setMeterState(exMeter: number, rageActive: boolean, finisherActive = false): void {
     const exReady = exMeter >= 100;
-    this.exBtnEl.classList.toggle('ex-ready', exReady && !rageActive);
-    this.exBtnEl.classList.toggle('rage-ready', rageActive);
+    this.exBtnEl.classList.toggle('ex-ready', (exReady || finisherActive) && !rageActive);
+    this.exBtnEl.classList.toggle('rage-ready', rageActive || finisherActive);
     const sub = this.exBtnEl.querySelector('#touch-ex-sub');
-    if (sub) sub.textContent = rageActive ? 'RAGE!' : exReady ? 'READY' : 'EX/O';
+    if (sub) sub.textContent = finisherActive ? 'FINISH!' : rageActive ? 'RAGE!' : exReady ? 'READY' : 'EX/O';
   }
 
   dispose(): void {

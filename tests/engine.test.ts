@@ -346,4 +346,58 @@ describe('Selloken NX — Deterministic 60 FPS Combat Engine', () => {
       expect(down.consumeBufferedMove(def, opts)).toBe('finisher_overdrive');
     }
   });
+
+  it('triggers PARRY on timed back guard with EX gain and zero blockstun', () => {
+    const eng = new MatchEngine({ mode: 'TRAINING', p1Character: 'kaze', p2Character: 'nova', training: { autoHeal: false } });
+    walkClose(eng, 1.1);
+    const events = stepN(
+      eng,
+      20,
+      (f) => ({ ...createEmptyInput(), p2: f === 0 }),
+      (f) => ({ ...createEmptyInput(), right: f >= 10 })
+    );
+    expect(events.some((e) => e.type === 'PARRY')).toBe(true);
+    expect(eng.getSnapshot().p2.state).toBe('IDLE');
+  });
+
+  it('triggers COMBO_BREAKER when pressing O in hitstun with >= 2 hits and 100 EX', () => {
+    const eng = new MatchEngine({ mode: 'TRAINING', p1Character: 'kaze', p2Character: 'vex', training: { autoHeal: false } });
+    walkClose(eng, 1.08);
+    // Land jab -> mid_straight combo (2 hits), then P2 presses O on hitstun to break!
+    const events: CombatEvent[] = [];
+    let breakerSent = false;
+    for (let f = 0; f < 55; f++) {
+      const p1 = { ...createEmptyInput(), p1: f === 0, p2: f === 12 };
+      const snap = eng.getSnapshot();
+      const shouldBreak = !breakerSent && snap.p2.comboCount >= 2 && (snap.p2.state === 'HITSTUN' || snap.p2.state === 'LAUNCHED');
+      if (shouldBreak) breakerSent = true;
+      const p2 = { ...createEmptyInput(), exBtn: shouldBreak };
+      events.push(...eng.step(p1, p2));
+    }
+    expect(events.some((e) => e.type === 'COMBO_BREAKER')).toBe(true);
+    expect(eng.getSnapshot().p2.comboCount).toBe(0);
+  });
+
+  it('triggers STAGE_BREAK when hitting a wall-splatted opponent with a wallSplat move', () => {
+    const eng = new MatchEngine({ mode: 'TRAINING', p1Character: 'kaze', p2Character: 'marcus', training: { autoHeal: false } });
+    stepN(eng, 240, { ...createEmptyInput(), right: true }, createEmptyInput());
+    // First F+2 causes WALL_SPLAT
+    const first = stepN(
+      eng,
+      20,
+      (f) => ({ ...createEmptyInput(), right: true, p2: f === 0 }),
+      createEmptyInput()
+    );
+    expect(first.some((e) => e.type === 'WALL_SPLAT')).toBe(true);
+    // Once P1 finishes recovery, launch EX Demon God Fist (14f startup, wallSplat) while P2 is still in WALL_SPLAT (38f)!
+    const second: CombatEvent[] = [];
+    let sent = false;
+    for (let f = 0; f < 65; f++) {
+      const snap = eng.getSnapshot();
+      const fire = !sent && snap.p1.state === 'IDLE' && snap.p2.state === 'WALL_SPLAT';
+      if (fire) sent = true;
+      second.push(...eng.step({ ...createEmptyInput(), exBtn: fire }, createEmptyInput()));
+    }
+    expect(second.some((e) => e.type === 'STAGE_BREAK')).toBe(true);
+  });
 });

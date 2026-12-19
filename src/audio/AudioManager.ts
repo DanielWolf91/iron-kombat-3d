@@ -30,10 +30,15 @@ export class AudioManager {
   private musicTimer: number | null = null;
   private musicStep = 0;
   private intenseMusic = false;
+  private activeArena = 'sky_tournament';
   private duckTimeout: number | null = null;
 
   constructor() {
     this.loadVolumes();
+  }
+
+  setArena(arenaId: string): void {
+    this.activeArena = arenaId;
   }
 
   private loadVolumes(): void {
@@ -115,26 +120,35 @@ export class AudioManager {
 
   private startMusicLoop(): void {
     if (this.musicTimer !== null) return;
+    const arenaThemes: Record<string, { bass: number[]; lead: number[]; groove: number[] }> = {
+      sky_tournament: { bass: [65.41, 73.42, 82.41], lead: [261.63, 293.66, 329.63, 392.0], groove: [0, 4, 8, 12] },
+      cyber_dojo: { bass: [49.0, 55.0, 61.74], lead: [196.0, 233.08, 261.63, 293.66], groove: [0, 3, 6, 10, 12] },
+      sello_office: { bass: [58.27, 65.41, 77.78], lead: [233.08, 261.63, 311.13, 349.23], groove: [0, 4, 6, 10, 14] },
+      crimson_sanctum: { bass: [55.0, 49.0, 51.91], lead: [164.81, 196.0, 220.0, 246.94], groove: [0, 6, 10] }
+    };
+
     this.musicTimer = window.setInterval(() => {
       if (!this.ctx || !this.musicGain || this.ctx.state !== 'running') return;
       if (this.volumes.master <= 0.01 || this.volumes.music <= 0.01) return;
 
+      const theme = arenaThemes[this.activeArena] ?? arenaThemes.crimson_sanctum;
       const step = this.musicStep % 16;
       this.musicStep++;
       const now = this.ctx.currentTime;
 
-      // Layer 1: Taiko drum + dark industrial bass pulse
-      if (step === 0 || step === 6 || step === 10 || (this.intenseMusic && step === 14)) {
-        this.playBassNote(now, step === 0 ? 55 : 49, 0.19, 0.24);
+      if (theme.groove.includes(step) || (this.intenseMusic && step === 14)) {
+        const bFreq = theme.bass[step % theme.bass.length];
+        this.playBassNote(now, bFreq, 0.19, 0.24);
       }
       if (step % 4 === 0 || (this.intenseMusic && step % 2 === 0)) {
         this.playHiHat(now, step % 4 === 0 ? 0.08 : 0.045);
       }
 
-      // Layer 2: Final Round / Low-HP intense metallic synth stab
       if (this.intenseMusic && (step === 0 || step === 3 || step === 8 || step === 11)) {
-        const freq = step === 8 ? 220 : step === 11 ? 196 : 164.81;
-        this.playLeadPulse(now, freq, 0.12);
+        const lFreq = theme.lead[Math.floor(step / 3) % theme.lead.length];
+        this.playLeadPulse(now, lFreq, 0.12);
+      } else if (this.activeArena === 'sello_office' && (step === 2 || step === 10)) {
+        this.playLeadPulse(now, theme.lead[step === 2 ? 0 : 2], 0.08);
       }
     }, 135);
   }
@@ -406,6 +420,19 @@ export class AudioManager {
         case 'BLOCK':
           this.playBlock();
           break;
+        case 'PARRY':
+          this.playBlock();
+          this.announce('Parry!');
+          break;
+        case 'COMBO_BREAKER':
+          this.playKoDrop();
+          this.announce('Combo Breaker!');
+          break;
+        case 'STAGE_BREAK':
+          this.playKoDrop();
+          this.playHit(true, true);
+          this.announce('Stage Break!');
+          break;
         case 'WALL_SPLAT':
         case 'KNOCKDOWN':
           this.playHit(true, false);
@@ -419,6 +446,12 @@ export class AudioManager {
           break;
         case 'FINISHER_PROMPT':
           this.announce('Finish Him!');
+          break;
+        case 'FINISHER_START':
+          this.duckMusic(1400);
+          if (ev.moveName.startsWith('BRUTALITY')) this.announce('Brutality!');
+          else if (ev.moveName.startsWith('OVERDRIVE')) this.announce('Overdrive!');
+          else this.announce('Fatality!');
           break;
         case 'FINISHER_IMPACT':
           this.playKoDrop();

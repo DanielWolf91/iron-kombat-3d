@@ -18,11 +18,13 @@ export interface CustomFighterProfile {
   glasses: boolean;
   beard: boolean;
   auraColor: AuraColorId;
+  jobTitle?: string;
+  suitColor?: string;
 }
 
 const HAIR: HairStyle[] = ['SPIKY', 'SLICK', 'PONYTAIL', 'BALD', 'MASKED'];
 const AURA: AuraColorId[] = ['crimson', 'gold', 'cyan', 'emerald'];
-const BASE: CharacterId[] = ['kaze', 'vex', 'marcus'];
+const BASE: CharacterId[] = ['kaze', 'vex', 'marcus', 'nova'];
 
 function isProfile(p: unknown): p is CustomFighterProfile {
   if (!p || typeof p !== 'object') return false;
@@ -130,6 +132,8 @@ export function importRosterJson(json: string): number {
 export function profileToAppearance(p: CustomFighterProfile): FighterAppearance {
   return {
     displayName: p.displayName,
+    jobTitle: p.jobTitle,
+    suitColor: p.suitColor,
     faceDataUrl: p.faceDataUrl,
     hairStyle: p.hairStyle,
     headband: p.headband,

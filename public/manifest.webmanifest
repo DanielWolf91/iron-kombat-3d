@@ -1,0 +1,19 @@
+{
+  "name": "Selloken NX",
+  "short_name": "Selloken NX",
+  "description": "Przeglądarkowa gra bijatyka 2.5D/3D w stylu Tekken 3 i Mortal Kombat (60 FPS).",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#182440",
+  "theme_color": "#2fb3f7",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='32' fill='%23273252'/%3E%3Cpath d='M44 42h30v108H44zM100 42h44L100 96l44 54h-44L76 96z' fill='%232fb3f7'/%3E%3Ccircle cx='146' cy='46' r='18' fill='%23eca114'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

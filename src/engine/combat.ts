@@ -82,6 +82,7 @@ export class MatchEngine {
   private winnerId: 1 | 2 | 0 | null = null;
   private finisherExecuted = false;
   private firstAttackAwarded = false;
+  private wallBreakCooldown = 0;
   private projectiles: ProjectileInternal[] = [];
   private nextProjectileId = 1;
   private telemetry: FrameDataTelemetry = {
@@ -180,6 +181,7 @@ export class MatchEngine {
     this.winnerId = null;
     this.finisherExecuted = false;
     this.firstAttackAwarded = false;
+    this.wallBreakCooldown = 0;
     this.timerSeconds = ROUND_TIME_SECONDS;
     this.timerSubframes = 0;
     this.phaseFrame = 0;
@@ -349,7 +351,11 @@ export class MatchEngine {
     }
 
     // Check throw tech before advancing thrown state
+    if (this.wallBreakCooldown > 0) this.wallBreakCooldown--;
     this.handleThrowTech(events);
+    if (this.phase === 'FIGHTING') {
+      this.handleComboBreaker(events);
+    }
 
     const p1CanFinisher = this.phase === 'FINISHER_WINDOW' && this.p2.state === 'DIZZY_FINISH';
     const p2CanFinisher = this.phase === 'FINISHER_WINDOW' && this.p1.state === 'DIZZY_FINISH';
@@ -550,6 +556,50 @@ export class MatchEngine {
     }
   }
 
+  private handleComboBreaker(events: CombatEvent[]): void {
+    const pairs: [FighterInternal, FighterInternal, InputTracker][] = [
+      [this.p1, this.p2, this.tracker1],
+      [this.p2, this.p1, this.tracker2]
+    ];
+    for (const [defender, attacker, defTracker] of pairs) {
+      const inComboStun =
+        defender.state === 'HITSTUN' ||
+        defender.state === 'LAUNCHED' ||
+        defender.state === 'WALL_SPLAT';
+      if (!inComboStun) continue;
+      if (defender.comboCount < 2 || defender.exMeter < MAX_EX_METER) continue;
+      if (!defTracker.consumeComboBreaker()) continue;
+
+      defender.exMeter = 0;
+      defender.comboCount = 0;
+      defender.comboDamage = 0;
+      defender.juggleHits = 0;
+      defender.state = 'IDLE';
+      defender.stateFrame = 0;
+      defender.y = 0;
+      defender.vy = 0;
+      defender.vx = 0;
+
+      const pushDir = attacker.x >= defender.x ? 1 : -1;
+      attacker.x += pushDir * 1.45;
+      attacker.vx = pushDir * 0.14;
+      attacker.state = 'IDLE';
+      attacker.stateFrame = 0;
+      attacker.currentMoveId = null;
+      clampFighterToArena(attacker);
+
+      this.hitstopFrames = Math.max(this.hitstopFrames, 8);
+      events.push({
+        type: 'COMBO_BREAKER',
+        defenderId: defender.playerId,
+        attackerId: attacker.playerId,
+        x: (attacker.x + defender.x) * 0.5,
+        y: 1.15,
+        z: defender.z
+      });
+    }
+  }
+
   private maybeSpawnProjectile(
     fighter: FighterInternal,
     charDef: ReturnType<typeof getCharacterDef>,
@@ -723,6 +773,25 @@ export class MatchEngine {
     const blocked = this.isDefenderBlocking(defender, defenderInput, move.height);
 
     if (blocked) {
+      const defTracker = defender.playerId === 1 ? this.tracker1 : this.tracker2;
+      const isParry = defender.state !== 'BLOCKSTUN' && defTracker.justPressedBack(6);
+      if (isParry) {
+        defender.exMeter = Math.min(MAX_EX_METER, defender.exMeter + 12);
+        defender.state = 'IDLE';
+        defender.stateFrame = 0;
+        attacker.stateDuration += 6;
+        this.hitstopFrames = Math.max(this.hitstopFrames, 6);
+        events.push({
+          type: 'PARRY',
+          defenderId: defender.playerId,
+          attackerId: attacker.playerId,
+          x: hitX,
+          y: hitY,
+          z: hitZ
+        });
+        return;
+      }
+
       attacker.lastCancelHit = true;
       attacker.exMeter = Math.min(MAX_EX_METER, attacker.exMeter + Math.floor(move.meterGain * 0.5));
       defender.exMeter = Math.min(MAX_EX_METER, defender.exMeter + 4);
@@ -888,13 +957,27 @@ export class MatchEngine {
     const shouldLaunch =
       move.launches || (Boolean(move.launchesOnCounter) && isCounter) || defender.state === 'LAUNCHED';
 
-    // Check wallSplat before normal knockdown/hitstun
+    // Check wallSplat / stageBreak before normal knockdown/hitstun
     const nearWall = Math.abs(defender.x) >= ARENA_HALF_WIDTH - WALL_SPLAT_MARGIN;
-    if (move.wallSplat && nearWall && defender.state !== 'WALL_SPLAT') {
+    if (move.wallSplat && defender.state === 'WALL_SPLAT' && this.wallBreakCooldown === 0) {
+      this.wallBreakCooldown = 360;
+      defender.hp = Math.max(this.training.enabled ? 1 : 0, defender.hp - 8);
+      defender.state = 'KNOCKDOWN';
+      defender.stateFrame = 0;
+      defender.stateDuration = KNOCKDOWN_FRAMES;
+      defender.vx = -Math.sign(defender.x || 1) * 0.16;
+      events.push({
+        type: 'STAGE_BREAK',
+        defenderId: defender.playerId,
+        x: defender.x,
+        y: 1.2,
+        z: defender.z
+      });
+    } else if (move.wallSplat && nearWall && defender.state !== 'WALL_SPLAT') {
       defender.state = 'WALL_SPLAT';
       defender.stateFrame = 0;
       defender.stateDuration = WALL_SPLAT_STUN_FRAMES;
-      defender.vx = -Math.sign(defender.x || 1) * 0.08;
+      defender.vx = -Math.sign(defender.x || 1) * 0.015;
       events.push({
         type: 'WALL_SPLAT',
         defenderId: defender.playerId,

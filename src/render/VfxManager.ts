@@ -138,12 +138,99 @@ export class VfxManager {
     this.popups.push({ mesh, ttl: life, max: life, base: size });
   }
 
+  private comicWord(pos: Vector3, text: string, fill: string, stroke: string, size = 1.45, life = 0.55): void {
+    const tex = new DynamicTexture(`cw_${text}_${Date.now()}`, { width: 256, height: 128 }, this.scene, true);
+    const g = tex.getContext() as CanvasRenderingContext2D;
+    g.clearRect(0, 0, 256, 128);
+    g.save();
+    g.translate(128, 66);
+    g.rotate((Math.random() - 0.5) * 0.18);
+    g.font = 'italic 900 58px "Chakra Petch", sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.lineWidth = 14;
+    g.strokeStyle = stroke;
+    g.strokeText(text, 0, 0);
+    g.fillStyle = fill;
+    g.fillText(text, 0, 0);
+    g.restore();
+    tex.hasAlpha = true;
+    tex.update();
+
+    const mat = new StandardMaterial(`cwMat_${text}`, this.scene);
+    mat.diffuseTexture = tex;
+    mat.emissiveTexture = tex;
+    mat.opacityTexture = tex;
+    mat.disableLighting = true;
+    mat.backFaceCulling = false;
+
+    const mesh = MeshBuilder.CreatePlane('comicWord', { width: 2.0, height: 1.0 }, this.scene);
+    mesh.material = mat;
+    mesh.position.copyFrom(pos).addInPlace(new Vector3(0, 0.35, -0.45));
+    mesh.billboardMode = Mesh.BILLBOARDMODE_ALL;
+    mesh.renderingGroupId = 2;
+    mesh.isPickable = false;
+    mesh.scaling.setAll(size * 0.45);
+    this.popups.push({ mesh, ttl: life, max: life, base: size });
+  }
+
   handleEvents(events: CombatEvent[]): void {
     for (const ev of events) {
-      if (ev.type === 'HIT') this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), ev.heavy ? this.starHeavyMat : this.starMat, ev.heavy ? 1.5 : 0.95, 0.2);
-      else if (ev.type === 'COUNTER_HIT') this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.starHeavyMat, 1.9, 0.26);
-      else if (ev.type === 'FINISHER_IMPACT') this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.starHeavyMat, 3.0, 0.45);
-      else if (ev.type === 'BLOCK' || ev.type === 'THROW_TECH') this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.hexMat, 1.3, 0.24);
+      if (ev.type === 'HIT') {
+        this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), ev.heavy ? this.starHeavyMat : this.starMat, ev.heavy ? 1.5 : 0.95, 0.2);
+        if (ev.heavy) this.comicWord(new Vector3(ev.x, ev.y, ev.z), 'BAM!', '#fde047', '#08090d', 1.25, 0.4);
+      } else if (ev.type === 'COUNTER_HIT') {
+        this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.starHeavyMat, 1.9, 0.26);
+        this.comicWord(new Vector3(ev.x, ev.y, ev.z), 'CRIT!', '#ff6b4a', '#08090d', 1.6, 0.55);
+      } else if (ev.type === 'PARRY') {
+        this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.hexMat, 1.85, 0.3);
+        this.comicWord(new Vector3(ev.x, ev.y, ev.z), 'PARRY!', '#2fb3f7', '#08090d', 1.55, 0.58);
+        this.spawnBurst({
+          pos: new Vector3(ev.x, ev.y, ev.z),
+          count: 34,
+          c1: new Color4(0.2, 0.85, 1.0, 1),
+          c2: new Color4(1.0, 1.0, 1.0, 1),
+          minSize: 0.12,
+          maxSize: 0.28,
+          power: 5.5,
+          life: 0.32,
+          gravityY: 0
+        });
+      } else if (ev.type === 'COMBO_BREAKER') {
+        this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.hexMat, 2.3, 0.38);
+        this.comicWord(new Vector3(ev.x, ev.y, ev.z), 'BREAK!', '#22d99c', '#08090d', 1.8, 0.65);
+        this.spawnBurst({
+          pos: new Vector3(ev.x, ev.y, ev.z),
+          count: 48,
+          c1: new Color4(0.13, 0.85, 0.61, 1),
+          c2: new Color4(0.18, 0.7, 0.97, 1),
+          minSize: 0.14,
+          maxSize: 0.34,
+          power: 6.5,
+          life: 0.45,
+          gravityY: -1
+        });
+      } else if (ev.type === 'STAGE_BREAK') {
+        this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.starHeavyMat, 2.8, 0.45);
+        this.comicWord(new Vector3(ev.x, ev.y, ev.z), 'CRASH!', '#eca114', '#08090d', 2.0, 0.75);
+        this.spawnBurst({
+          pos: new Vector3(ev.x, ev.y, ev.z),
+          count: 68,
+          c1: new Color4(0.18, 0.7, 0.97, 1),
+          c2: new Color4(0.95, 0.65, 0.1, 1),
+          minSize: 0.15,
+          maxSize: 0.42,
+          power: 7.2,
+          life: 0.6,
+          gravityY: -6
+        });
+      } else if (ev.type === 'FINISHER_IMPACT') {
+        this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.starHeavyMat, 3.0, 0.45);
+        this.comicWord(new Vector3(ev.x, ev.y, ev.z), 'K.O.!', '#ff3b30', '#08090d', 2.2, 0.85);
+      } else if (ev.type === 'BLOCK' || ev.type === 'THROW_TECH') {
+        this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.hexMat, 1.3, 0.24);
+      }
       if (ev.type === 'HIT') {
         const scale = ev.heavy ? 1.45 : 1.0;
         this.spawnBurst({

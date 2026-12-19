@@ -212,6 +212,28 @@ export class InputTracker {
     }
   }
 
+  justPressedBack(windowFrames = 6): boolean {
+    const slice = this.buffer.slice(0, windowFrames);
+    for (let i = 0; i < slice.length - 1; i++) {
+      const f = slice[i];
+      const isBack = f.relDir === 'B' || f.relDir === 'DB';
+      const next = slice[i + 1];
+      const wasBack = next.relDir === 'B' || next.relDir === 'DB';
+      if (isBack && !wasBack) return true;
+    }
+    return false;
+  }
+
+  consumeComboBreaker(): boolean {
+    for (const frame of this.buffer) {
+      if (frame.pressed.exBtn && !frame.consumed.exBtn) {
+        frame.consumed.exBtn = true;
+        return true;
+      }
+    }
+    return false;
+  }
+
   consumeDash(): 'DASH' | 'BACKDASH' | null {
     const newest = this.buffer[0];
     if (!newest) return null;

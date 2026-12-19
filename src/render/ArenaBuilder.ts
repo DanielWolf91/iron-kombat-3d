@@ -753,6 +753,170 @@ export function buildCyberDojoArena(
   };
 }
 
+function buildSelloOfficeArena(
+  scene: Scene,
+  shadowGenerator: ShadowGenerator
+): ArenaRefs {
+  const root = new TransformNode('selloOfficeRoot', scene);
+  const sparkTex = createRadialParticleTexture(scene, 'selloSparkTex');
+
+  const floorW = 14.4;
+  const floorD = 5.8;
+  const floor = MeshBuilder.CreateBox('selloFloor', { width: floorW, height: 0.5, depth: floorD }, scene);
+  floor.position = new Vector3(0, -0.25, 0);
+  floor.receiveShadows = true;
+  floor.parent = root;
+
+  // Crisp corporate tile floor texture with Sello.pl sky blue + amber logo ring
+  const tex = new DynamicTexture('selloFloorTex', { width: 512, height: 512 }, scene, true);
+  const ctx = tex.getContext() as CanvasRenderingContext2D;
+  ctx.fillStyle = '#273252';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      ctx.fillStyle = (r + c) % 2 === 0 ? '#2f3e66' : '#243050';
+      ctx.fillRect(c * 64 + 2, r * 64 + 2, 60, 60);
+    }
+  }
+  ctx.strokeStyle = 'rgba(47, 179, 247, 0.85)';
+  ctx.lineWidth = 8;
+  ctx.beginPath(); ctx.arc(256, 256, 168, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(236, 161, 20, 0.8)';
+  ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.arc(256, 256, 140, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = 'rgba(233, 238, 246, 0.2)';
+  ctx.font = 'bold 58px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('NX', 256, 258);
+  tex.update();
+
+  const floorMat = new StandardMaterial('selloFloorMat', scene);
+  floorMat.diffuseTexture = tex;
+  floorMat.specularColor = new Color3(0.28, 0.36, 0.5);
+  floorMat.specularPower = 48;
+  floor.material = floorMat;
+
+  const trimMat = new StandardMaterial('selloTrimMat', scene);
+  trimMat.diffuseColor = Color3.FromHexString('#2fb3f7');
+  trimMat.emissiveColor = Color3.FromHexString('#187cb5');
+  for (const zSign of [-1, 1]) {
+    const trim = MeshBuilder.CreateBox(`selloTrim_${zSign}`, { width: floorW + 0.2, height: 0.12, depth: 0.18 }, scene);
+    trim.position = new Vector3(0, 0.04, zSign * (floorD * 0.5));
+    trim.material = trimMat;
+    trim.parent = root;
+  }
+
+  // Server racks & office glass backdrop
+  const rackMat = createToonMaterial('selloRackMat', scene, {
+    color: '#1b2640',
+    shadow: '#111829',
+    rim: '#2fb3f7'
+  });
+  const ledBlue = new StandardMaterial('selloLedBlue', scene);
+  ledBlue.emissiveColor = Color3.FromHexString('#2fb3f7');
+  const ledAmber = new StandardMaterial('selloLedAmber', scene);
+  ledAmber.emissiveColor = Color3.FromHexString('#eca114');
+  const ledTeal = new StandardMaterial('selloLedTeal', scene);
+  ledTeal.emissiveColor = Color3.FromHexString('#22d99c');
+
+  for (let i = -4; i <= 4; i++) {
+    const rack = MeshBuilder.CreateBox(`serverRack_${i}`, { width: 1.05, height: 3.4, depth: 0.7 }, scene);
+    rack.position = new Vector3(i * 1.55, 1.7, 3.35);
+    rack.material = rackMat;
+    applyInkOutline(rack, 0.025, '#0b101e');
+    rack.parent = root;
+
+    for (let row = 0; row < 4; row++) {
+      const strip = MeshBuilder.CreateBox(`led_${i}_${row}`, { width: 0.72, height: 0.08, depth: 0.05 }, scene);
+      strip.position = new Vector3(i * 1.55, 0.8 + row * 0.65, 2.98);
+      strip.material = (Math.abs(i) + row) % 3 === 0 ? ledAmber : row % 2 === 0 ? ledBlue : ledTeal;
+      strip.parent = root;
+    }
+  }
+
+  // Wall-splat glass barriers
+  const wallFlashMat = new StandardMaterial('selloWallFlash', scene);
+  wallFlashMat.diffuseColor = Color3.FromHexString('#2fb3f7');
+  wallFlashMat.emissiveColor = Color3.FromHexString('#1d7fb8');
+  wallFlashMat.alpha = 0.24;
+
+  const wallX = 6.75;
+  const wallLeft = MeshBuilder.CreateBox('selloWallL', { width: 0.2, height: 3.2, depth: floorD }, scene);
+  wallLeft.position = new Vector3(-wallX, 1.6, 0);
+  wallLeft.material = wallFlashMat;
+  wallLeft.parent = root;
+
+  const wallRight = MeshBuilder.CreateBox('selloWallR', { width: 0.2, height: 3.2, depth: floorD }, scene);
+  wallRight.position = new Vector3(wallX, 1.6, 0);
+  wallRight.material = wallFlashMat;
+  wallRight.parent = root;
+
+  // Big hanging "SELLOKEN NX" banner sign
+  const signTex = new DynamicTexture('selloSignTex', { width: 512, height: 128 }, scene, true);
+  const sctx = signTex.getContext() as CanvasRenderingContext2D;
+  sctx.fillStyle = '#1b2640';
+  sctx.fillRect(0, 0, 512, 128);
+  sctx.strokeStyle = '#eca114';
+  sctx.lineWidth = 8;
+  sctx.strokeRect(4, 4, 504, 120);
+  sctx.fillStyle = '#ffffff';
+  sctx.font = 'bold 46px sans-serif';
+  sctx.textAlign = 'center';
+  sctx.textBaseline = 'middle';
+  sctx.fillText('SELLOKEN', 205, 66);
+  sctx.fillStyle = '#2fb3f7';
+  sctx.fillText('NX', 392, 66);
+  signTex.update();
+
+  const sign = MeshBuilder.CreatePlane('selloSign', { width: 5.2, height: 1.3 }, scene);
+  sign.position = new Vector3(0, 4.15, 3.0);
+  const signMat = new StandardMaterial('selloSignMat', scene);
+  signMat.diffuseTexture = signTex;
+  signMat.emissiveTexture = signTex;
+  sign.material = signMat;
+  sign.parent = root;
+  shadowGenerator.addShadowCaster(sign);
+
+  const brazierLights: PointLight[] = [];
+  for (const x of [-4.6, 4.6]) {
+    const l = new PointLight(`selloLight_${x}`, new Vector3(x, 2.8, 1.5), scene);
+    l.diffuse = Color3.FromHexString(x < 0 ? '#2fb3f7' : '#eca114');
+    l.intensity = 1.4;
+    l.range = 10;
+    brazierLights.push(l);
+  }
+
+  const ambientAsh = new ParticleSystem('selloDataMotes', 65, scene);
+  ambientAsh.particleTexture = sparkTex;
+  ambientAsh.emitter = new Vector3(0, 1.6, 1.5);
+  ambientAsh.minEmitBox = new Vector3(-7.0, -1.4, -2.2);
+  ambientAsh.maxEmitBox = new Vector3(7.0, 2.6, 2.8);
+  ambientAsh.color1 = new Color4(0.18, 0.7, 0.97, 0.6);
+  ambientAsh.color2 = new Color4(0.92, 0.63, 0.08, 0.55);
+  ambientAsh.colorDead = new Color4(0.1, 0.14, 0.25, 0);
+  ambientAsh.minSize = 0.025;
+  ambientAsh.maxSize = 0.07;
+  ambientAsh.minLifeTime = 2.0;
+  ambientAsh.maxLifeTime = 4.0;
+  ambientAsh.emitRate = 22;
+  ambientAsh.direction1 = new Vector3(-0.1, 0.5, -0.05);
+  ambientAsh.direction2 = new Vector3(0.1, 1.1, 0.05);
+  ambientAsh.minEmitPower = 0.2;
+  ambientAsh.maxEmitPower = 0.5;
+  ambientAsh.start();
+
+  return {
+    root,
+    wallLeft,
+    wallRight,
+    braziers: [],
+    ambientAsh,
+    wallFlashMat,
+    brazierLights
+  };
+}
+
 export function buildArena(
   arenaId: ArenaId,
   scene: Scene,
@@ -763,6 +927,8 @@ export function buildArena(
       return buildSkyTournamentArena(scene, shadowGenerator);
     case 'cyber_dojo':
       return buildCyberDojoArena(scene, shadowGenerator);
+    case 'sello_office':
+      return buildSelloOfficeArena(scene, shadowGenerator);
     case 'crimson_sanctum':
     default:
       return buildCrimsonSanctumArena(scene, shadowGenerator);

@@ -208,10 +208,29 @@ export class HudView {
           break;
         case 'HIT':
           this.pulse(ev.defenderId === 1 ? this.p1PortraitEl : this.p2PortraitEl, 'hit');
+          try { navigator.vibrate?.(ev.heavy ? 28 : 12); } catch { /* noop */ }
           break;
         case 'COUNTER_HIT':
           this.pulse(this.flashEl, 'on');
           this.setCallout(ev.attackerId, 'COUNTER HIT', true);
+          try { navigator.vibrate?.(45); } catch { /* noop */ }
+          break;
+        case 'PARRY':
+          this.pulse(this.flashEl, 'on');
+          this.setCallout(ev.defenderId, 'PARRY!', true);
+          try { navigator.vibrate?.([20, 15, 25]); } catch { /* noop */ }
+          break;
+        case 'COMBO_BREAKER':
+          this.pulse(this.speedEl, 'on');
+          this.pulse(this.flashEl, 'on');
+          this.setCallout(ev.defenderId, 'COMBO BREAKER!', true);
+          try { navigator.vibrate?.([35, 20, 50]); } catch { /* noop */ }
+          break;
+        case 'STAGE_BREAK':
+          this.pulse(this.speedEl, 'on');
+          this.pulse(this.flashEl, 'on');
+          this.showBanner('STAGE BREAK!', true, 1050);
+          try { navigator.vibrate?.([50, 25, 65]); } catch { /* noop */ }
           break;
         case 'PUNISH':
           this.setCallout(ev.attackerId, 'PUNISH', false);
@@ -224,10 +243,12 @@ export class HudView {
           break;
         case 'FINISHER_IMPACT':
           this.pulse(this.flashEl, 'on');
+          try { navigator.vibrate?.([80, 40, 120]); } catch { /* noop */ }
           break;
         case 'WALL_SPLAT':
           this.pulse(this.flashEl, 'on');
           this.setCallout(ev.defenderId === 1 ? 2 : 1, 'WALL SPLAT!', true);
+          try { navigator.vibrate?.(35); } catch { /* noop */ }
           break;
         case 'THROW_TECH':
           this.setCallout(1, 'THROW TECH', false);

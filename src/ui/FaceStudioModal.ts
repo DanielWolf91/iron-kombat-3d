@@ -94,6 +94,10 @@ export class FaceStudioModal {
               <input type="text" id="input-fighter-name" maxlength="14" placeholder="np. MAREK" value="" />
             </div>
             <div class="fs-row">
+              <label for="input-fighter-job">Stanowisko</label>
+              <input type="text" id="input-fighter-job" maxlength="20" placeholder="np. Tech Lead / Dev" value="" />
+            </div>
+            <div class="fs-row">
               <label for="slider-toon-strength">Toon</label>
               <input type="range" id="slider-toon-strength" min="0" max="100" value="85" />
             </div>
@@ -294,9 +298,11 @@ export class FaceStudioModal {
       out.width = 192; out.height = 192;
       out.getContext('2d')!.drawImage(c, 0, 0, 192, 192);
     }
+    const jobTitle = (this.$<HTMLInputElement>('#input-fighter-job')?.value ?? '').trim();
     const profile: CustomFighterProfile = {
       id: this.editingId ?? `cf_${Date.now().toString(36)}`,
       displayName: name.toUpperCase(),
+      jobTitle: jobTitle || undefined,
       baseCharacterId: this.base,
       faceDataUrl: out.toDataURL('image/png'),
       toonStrength: o.toonStrength,

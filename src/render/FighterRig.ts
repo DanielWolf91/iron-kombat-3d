@@ -311,7 +311,8 @@ export class FighterRig {
       if (customUrl) {
         container = await loadAssetCached(`custom_${customUrl}`, '', customUrl, this.scene, '.glb');
       } else {
-        container = await loadAssetCached(`char_${charId}`, './models/', `${charId}.glb`, this.scene);
+        const modelId = charId === 'nova' ? 'vex' : charId;
+        container = await loadAssetCached(`char_${modelId}`, './models/', `${modelId}.glb`, this.scene);
       }
     } catch (err) {
       console.error('Failed to load fighter .glb:', key, err);

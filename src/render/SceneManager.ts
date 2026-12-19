@@ -39,6 +39,7 @@ export class SceneManager {
   private clockSeconds = 0;
   private shakeFrames = 0;
   private shakeIntensity = 0;
+  private camZoomBoost = 0;
   private wallFlashTimer = 0;
   private camPos = new Vector3(0, 2.05, -6.4);
   private camTarget = new Vector3(0, 1.15, 0);
@@ -101,6 +102,13 @@ export class SceneManager {
       this.hemiLight.diffuse = Color3.FromHexString('#a8e4ff');
       this.hemiLight.groundColor = Color3.FromHexString('#1e1438');
       this.keyLight.diffuse = Color3.FromHexString('#d6f2ff');
+    } else if (arenaId === 'sello_office') {
+      this.scene.fogDensity = 0.016;
+      this.baseHemiIntensity = 0.98;
+      this.baseKeyIntensity = 1.5;
+      this.hemiLight.diffuse = Color3.FromHexString('#e8f4ff');
+      this.hemiLight.groundColor = Color3.FromHexString('#1e2a4a');
+      this.keyLight.diffuse = Color3.FromHexString('#ffffff');
     } else {
       this.scene.fogDensity = 0.022;
       this.baseHemiIntensity = 0.88;
@@ -121,6 +129,10 @@ export class SceneManager {
     this.applyArenaLighting(arenaId);
   }
 
+  getArenaId(): ArenaId {
+    return this.activeArenaId;
+  }
+
   private handleResize = (): void => {
     this.engine.resize();
   };
@@ -134,16 +146,35 @@ export class SceneManager {
       } else if (ev.type === 'COUNTER_HIT') {
         this.shakeFrames = 10;
         this.shakeIntensity = 0.18;
+        this.camZoomBoost = 0.85;
+      } else if (ev.type === 'PARRY') {
+        this.shakeFrames = 7;
+        this.shakeIntensity = 0.12;
+        this.camZoomBoost = 0.65;
+      } else if (ev.type === 'COMBO_BREAKER') {
+        this.shakeFrames = 12;
+        this.shakeIntensity = 0.22;
+        this.camZoomBoost = 0.9;
       } else if (ev.type === 'WALL_SPLAT') {
         this.shakeFrames = 10;
         this.shakeIntensity = 0.2;
         this.wallFlashTimer = 0.3;
+        this.camZoomBoost = 0.7;
+      } else if (ev.type === 'STAGE_BREAK') {
+        this.shakeFrames = 18;
+        this.shakeIntensity = 0.3;
+        this.wallFlashTimer = 0.55;
+        this.camZoomBoost = 1.25;
+        const order: ArenaId[] = ['sky_tournament', 'sello_office', 'cyber_dojo', 'crimson_sanctum'];
+        const nextIdx = (order.indexOf(this.activeArenaId) + 1) % order.length;
+        this.setArena(order[nextIdx]);
       } else if (ev.type === 'KNOCKDOWN') {
         this.shakeFrames = 6;
         this.shakeIntensity = 0.11;
       } else if (ev.type === 'FINISHER_IMPACT') {
-        this.shakeFrames = 16;
-        this.shakeIntensity = 0.28;
+        this.shakeFrames = 18;
+        this.shakeIntensity = 0.3;
+        this.camZoomBoost = 1.45;
       }
     }
   }
@@ -203,9 +234,10 @@ export class SceneManager {
       desiredPos = new Vector3(atk.x + atk.facing * 1.4, 1.65, atk.z - 3.3);
       desiredTarget = new Vector3(atk.x, 1.2, atk.z);
     } else {
-      const zoomZ = -5.2 - Math.min(3.0, dist * 0.52);
+      this.camZoomBoost = Math.max(0, this.camZoomBoost - dt * 2.8);
+      const zoomZ = -5.2 - Math.min(3.0, dist * 0.52) + this.camZoomBoost;
       const zTiltOffset = (snapshot.p1.z - snapshot.p2.z) * 0.38;
-      desiredPos = new Vector3(midX + zTiltOffset, 1.98 + Math.min(0.45, dist * 0.05), zoomZ + midZ * 0.4);
+      desiredPos = new Vector3(midX + zTiltOffset, 1.98 + Math.min(0.45, dist * 0.05) - this.camZoomBoost * 0.18, zoomZ + midZ * 0.4);
       desiredTarget = new Vector3(midX, 1.12, midZ);
     }
 
