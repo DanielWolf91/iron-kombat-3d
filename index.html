@@ -30,6 +30,38 @@
       <canvas id="render-canvas" aria-label="Pole walki 3D"></canvas>
       <div id="ui-root"></div>
     </main>
+    <script>
+      (function () {
+        if ('caches' in window) {
+          caches.delete('selloken-nx-v1').catch(function () {});
+        }
+        var shown = false;
+        function showErr(msg) {
+          if (shown) return;
+          var root = document.getElementById('ui-root');
+          if (!root || root.children.length > 0) return;
+          shown = true;
+          var box = document.createElement('div');
+          box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#182238;color:#fff;padding:24px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;font-family:system-ui,sans-serif;';
+          box.innerHTML = '<h2 style="margin:0 0 8px;color:#2fb3f7;">Selloken NX — Problem ze startem</h2>' +
+            '<p style="font-size:13px;opacity:0.88;max-width:340px;margin:0 0 14px;">' + String(msg || 'Błąd ładowania zasobów (np. stary cache przeglądarki).') + '</p>' +
+            '<button id="btn-hard-reset" style="background:#eca114;color:#111;border:none;border-radius:8px;padding:12px 20px;font-weight:800;font-size:14px;cursor:pointer;">WYCZYŚĆ CACHE I ODŚWIEŻ</button>';
+          root.appendChild(box);
+          var btn = document.getElementById('btn-hard-reset');
+          if (btn) btn.onclick = function () {
+            var p1 = 'caches' in window ? caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); }) : Promise.resolve();
+            var p2 = 'serviceWorker' in navigator ? navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }) : Promise.resolve();
+            Promise.all([p1, p2]).finally(function () { location.replace(location.pathname + '?r=' + Date.now()); });
+          };
+        }
+        window.addEventListener('error', function (e) {
+          showErr(e.message || (e.target && e.target.src ? 'Nie udało się załadować: ' + e.target.src : ''));
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          showErr(e.reason && e.reason.message ? e.reason.message : String(e.reason || ''));
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

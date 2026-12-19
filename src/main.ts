@@ -24,7 +24,12 @@ function bootstrap(): void {
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => undefined);
+      navigator.serviceWorker
+        .register('./sw.js?v=2')
+        .then((reg) => {
+          void reg.update();
+        })
+        .catch(() => undefined);
     });
   }
 
