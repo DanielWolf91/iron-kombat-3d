@@ -136,7 +136,7 @@ export class MenuController {
       <div class="main-menu-layout">
         <div class="hero-brand">
           <div class="hero-kicker">CRIMSON SANCTUM · 60 FPS COMBAT ENGINE</div>
-          <h1 class="hero-title">IRON <span>KOMBAT</span> 3D</h1>
+          <h1 class="hero-title">SELLOKEN <span>NX</span></h1>
           <p class="hero-subtitle">
             Połączenie precyzji 3D w stylu Tekken 3 (sidestep, launchery, juggling, wall splat)
             z brutalnością Mortal Kombat (pociski, EX, Rage Art i bezlitosne Finishery).

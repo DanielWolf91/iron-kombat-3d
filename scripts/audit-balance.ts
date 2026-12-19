@@ -153,7 +153,7 @@ export function auditCharacterBalance(char: CharacterDef): BalanceAuditResult {
 
 function runCli(): void {
   let hasFailures = false;
-  console.log('=== IRON KOMBAT 3D — AUDYT BALANSU FRAME DATA ===\n');
+  console.log('=== SELLOKEN NX — AUDYT BALANSU FRAME DATA ===\n');
 
   for (const char of CHARACTER_LIST) {
     console.log(`Postać: ${char.name} (${char.archetype})`);

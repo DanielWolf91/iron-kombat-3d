@@ -7,7 +7,8 @@ export interface AudioVolumes {
   voice: number;
 }
 
-const STORAGE_KEY = 'iron_kombat_3d_audio_v1';
+const STORAGE_KEY = 'selloken_nx_audio_v1';
+const LEGACY_STORAGE_KEY = 'iron_kombat_3d_audio_v1';
 
 export class AudioManager {
   private ctx: AudioContext | null = null;
@@ -37,7 +38,8 @@ export class AudioManager {
 
   private loadVolumes(): void {
     try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
+      const raw =
+        window.localStorage.getItem(STORAGE_KEY) ?? window.localStorage.getItem(LEGACY_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<AudioVolumes>;
         this.volumes = {

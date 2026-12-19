@@ -366,7 +366,7 @@ export class FaceStudioModal {
     const blob = new Blob([exportRosterJson()], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'iron-kombat-team-pack.json';
+    a.download = 'selloken-nx-team-pack.json';
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     this.status('Wyeksportowano paczkę zespołu.');

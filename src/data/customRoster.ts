@@ -1,7 +1,8 @@
 import type { AuraColorId, CharacterId, FighterAppearance, HairStyle } from '../engine/types.ts';
 
 /** Custom fighters live ONLY in the browser's localStorage (privacy: never committed). */
-export const CUSTOM_ROSTER_KEY = 'iron_kombat_3d_custom_fighters_v1';
+export const CUSTOM_ROSTER_KEY = 'selloken_nx_custom_fighters_v1';
+const LEGACY_CUSTOM_ROSTER_KEY = 'iron_kombat_3d_custom_fighters_v1';
 
 export interface CustomFighterProfile {
   id: string;
@@ -58,7 +59,8 @@ function sanitize(p: CustomFighterProfile): CustomFighterProfile {
 
 export function loadCustomFighters(): CustomFighterProfile[] {
   try {
-    const raw = localStorage.getItem(CUSTOM_ROSTER_KEY);
+    const raw =
+      localStorage.getItem(CUSTOM_ROSTER_KEY) ?? localStorage.getItem(LEGACY_CUSTOM_ROSTER_KEY);
     if (!raw) return [];
     const arr = JSON.parse(raw);
     return Array.isArray(arr) ? arr.filter(isProfile).map(sanitize) : [];
@@ -106,7 +108,7 @@ export function deleteCustomFighter(id: string): void {
 }
 
 export function exportRosterJson(): string {
-  return JSON.stringify({ game: 'iron-kombat-3d', version: 1, fighters: loadCustomFighters() }, null, 2);
+  return JSON.stringify({ game: 'selloken-nx', version: 1, fighters: loadCustomFighters() }, null, 2);
 }
 
 /** Returns number of imported fighters, or -1 for invalid file. */

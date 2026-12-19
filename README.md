@@ -1,4 +1,4 @@
-# IRON KOMBAT 3D
+# Selloken NX
 
 Przeglądarkowa gra bijatyka 2.5D/3D łącząca precyzyjną mechanikę **Tekken 3** (3D sidestep, launchery, juggling, wall splat, key-poses) z dynamiką i brutalnością **Mortal Kombat** (pociski, teleporty, ciosy EX, Rage Art / Fatal Blow oraz Finishery po K.O.).
 

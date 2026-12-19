@@ -30,7 +30,7 @@ function walkClose(engine: MatchEngine, targetDist = 1.15): void {
   }
 }
 
-describe('IRON KOMBAT 3D — Deterministic 60 FPS Combat Engine', () => {
+describe('Selloken NX — Deterministic 60 FPS Combat Engine', () => {
   it('runs identically across repeated simulations with the same inputs', () => {
     const runSim = () => {
       const eng = new MatchEngine({ mode: 'TRAINING' });
