@@ -40,6 +40,9 @@ export class SceneManager {
   private shakeFrames = 0;
   private shakeIntensity = 0;
   private camZoomBoost = 0;
+  private throwCamFrames = 0;
+  private throwCamAttacker: 1 | 2 | null = null;
+  private throwCamPhase: 'GRAB' | 'EXECUTE' = 'GRAB';
   private wallFlashTimer = 0;
   private camPos = new Vector3(0, 2.05, -6.4);
   private camTarget = new Vector3(0, 1.15, 0);
@@ -171,6 +174,24 @@ export class SceneManager {
       } else if (ev.type === 'KNOCKDOWN') {
         this.shakeFrames = 6;
         this.shakeIntensity = 0.11;
+      } else if (ev.type === 'THROW_CONNECT') {
+        this.throwCamFrames = 32;
+        this.throwCamAttacker = ev.attackerId;
+        this.throwCamPhase = 'GRAB';
+        this.shakeFrames = 6;
+        this.shakeIntensity = 0.09;
+      } else if (ev.type === 'THROW_EXECUTE') {
+        this.throwCamFrames = 52;
+        this.throwCamAttacker = ev.attackerId;
+        this.throwCamPhase = 'EXECUTE';
+        this.shakeFrames = 14;
+        this.shakeIntensity = 0.24;
+        this.camZoomBoost = 1.2;
+      } else if (ev.type === 'THROW_TECH') {
+        this.throwCamFrames = 0;
+        this.throwCamAttacker = null;
+        this.shakeFrames = 8;
+        this.shakeIntensity = 0.14;
       } else if (ev.type === 'FINISHER_IMPACT') {
         this.shakeFrames = 18;
         this.shakeIntensity = 0.3;
@@ -199,10 +220,13 @@ export class SceneManager {
       this.arena.wallFlashMat.alpha = 0.24;
     }
 
-    // Super freeze / Finisher dramatic lighting dim
+    // Super freeze / Finisher / Throw close-up dramatic lighting dim
     if (snapshot.superFreezeFrames > 0 || snapshot.phase === 'FINISHER_WINDOW') {
       this.hemiLight.intensity = this.baseHemiIntensity * 0.4;
       this.keyLight.intensity = this.baseKeyIntensity * 0.65;
+    } else if (this.throwCamFrames > 0) {
+      this.hemiLight.intensity = this.baseHemiIntensity * 0.62;
+      this.keyLight.intensity = this.baseKeyIntensity * 1.15;
     } else {
       this.hemiLight.intensity = this.baseHemiIntensity;
       this.keyLight.intensity = this.baseKeyIntensity;
@@ -224,6 +248,7 @@ export class SceneManager {
 
     let desiredPos: Vector3;
     let desiredTarget: Vector3;
+    let desiredFov = 0.72;
 
     if (inMenuPreview) {
       const orbit = Math.sin(this.clockSeconds * 0.35) * 1.1;
@@ -233,6 +258,28 @@ export class SceneManager {
       const atk = snapshot.superFreezeAttacker === 1 ? snapshot.p1 : snapshot.p2;
       desiredPos = new Vector3(atk.x + atk.facing * 1.4, 1.65, atk.z - 3.3);
       desiredTarget = new Vector3(atk.x, 1.2, atk.z);
+      desiredFov = 0.6;
+    } else if (this.throwCamFrames > 0 && this.throwCamAttacker) {
+      this.throwCamFrames = Math.max(0, this.throwCamFrames - 1);
+      const atk = this.throwCamAttacker === 1 ? snapshot.p1 : snapshot.p2;
+      const def = this.throwCamAttacker === 1 ? snapshot.p2 : snapshot.p1;
+      if (this.throwCamPhase === 'GRAB') {
+        // Tight dramatic clinch close-up framing both grappled fighters!
+        const cx = (atk.x + def.x) * 0.5;
+        desiredPos = new Vector3(cx + atk.facing * 0.65, 1.48, atk.z - 3.1);
+        desiredTarget = new Vector3(cx, 1.22 + def.y * 0.45, atk.z);
+        desiredFov = 0.56;
+      } else {
+        // Cinematic toss follow-cam: tracks from thrower across to the flying defender!
+        const followT = 1 - Math.min(1, this.throwCamFrames / 52);
+        const tx = atk.x + (def.x - atk.x) * Math.min(1, 0.25 + followT * 0.9);
+        const ty = 1.12 + def.y * 0.65;
+        const panZ = -3.4 - followT * 2.1;
+        desiredPos = new Vector3(tx + atk.facing * (0.8 - followT * 0.6), 1.38 + def.y * 0.3, atk.z + panZ);
+        desiredTarget = new Vector3(tx, ty, def.z);
+        desiredFov = 0.58 + followT * 0.14;
+      }
+      if (this.throwCamFrames === 0) this.throwCamAttacker = null;
     } else {
       this.camZoomBoost = Math.max(0, this.camZoomBoost - dt * 2.8);
       const zoomZ = -5.2 - Math.min(3.0, dist * 0.52) + this.camZoomBoost;
@@ -241,9 +288,10 @@ export class SceneManager {
       desiredTarget = new Vector3(midX, 1.12, midZ);
     }
 
-    const smooth = Math.min(1, dt * 10);
+    const smooth = Math.min(1, dt * (this.throwCamFrames > 0 ? 14 : 10));
     this.camPos = Vector3.Lerp(this.camPos, desiredPos, smooth);
     this.camTarget = Vector3.Lerp(this.camTarget, desiredTarget, smooth);
+    this.camera.fov = this.camera.fov + (desiredFov - this.camera.fov) * Math.min(1, dt * 11);
 
     const shakeOffset = new Vector3(0, 0, 0);
     if (this.shakeFrames > 0) {

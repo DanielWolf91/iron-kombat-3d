@@ -288,6 +288,8 @@ export type CombatEvent =
   | { type: 'REVERSAL'; attackerId: 1 | 2 }
   | { type: 'FIRST_ATTACK'; attackerId: 1 | 2 }
   | { type: 'THROW_START'; attackerId: 1 | 2; x: number; y: number; z: number }
+  | { type: 'THROW_CONNECT'; attackerId: 1 | 2; defenderId: 1 | 2; x: number; y: number; z: number }
+  | { type: 'THROW_EXECUTE'; attackerId: 1 | 2; defenderId: 1 | 2; x: number; y: number; z: number; moveName: string }
   | { type: 'THROW_TECH'; x: number; y: number; z: number }
   | { type: 'WALL_SPLAT'; defenderId: 1 | 2; x: number; y: number; z: number }
   | { type: 'STAGE_BREAK'; defenderId: 1 | 2; x: number; y: number; z: number }

@@ -504,6 +504,9 @@ export class MatchEngine {
         defTracker.consumeThrowTech();
         defender.state = 'IDLE';
         defender.stateFrame = 0;
+        defender.y = 0;
+        defender.vy = 0;
+        defender.vx = 0;
         defender.throwTechTimer = 0;
         defender.throwAttackerId = null;
         attacker.state = 'IDLE';
@@ -520,38 +523,55 @@ export class MatchEngine {
           y: 1.2,
           z: defender.z
         });
+      } else if (defender.throwTechTimer > 0) {
+        // Animated clinch hoist: hold defender close and lift them off the floor before the toss
+        const liftT = 1 - defender.throwTechTimer / Math.max(1, THROW_TECH_WINDOW);
+        const holdOffset = 0.88 - liftT * 0.25;
+        defender.x = attacker.x + attacker.facing * holdOffset;
+        defender.z = attacker.z;
+        defender.y = Math.max(0, Math.sin(liftT * Math.PI * 0.5) * 0.68);
+        clampFighterToArena(defender);
       } else if (defender.throwTechTimer === 0) {
-        // Throw completes!
+        // Throw completes -> hurl defender high & far across the arena!
         const dmg = defender.pendingThrowDamage;
+        const attDef = getCharacterDef(attacker.characterId);
+        const throwName = attDef.moves.shoulder_throw?.name ?? 'THROW';
         defender.pendingThrowDamage = 0;
         defender.throwAttackerId = null;
         defender.hp = Math.max(0, defender.hp - dmg);
-        defender.state = 'KNOCKDOWN';
+        defender.state = 'LAUNCHED';
         defender.stateFrame = 0;
-        defender.stateDuration = KNOCKDOWN_FRAMES;
-        defender.vx = attacker.facing * 0.1;
-        attacker.exMeter = Math.min(MAX_EX_METER, attacker.exMeter + 12);
+        defender.stateDuration = 42;
+        defender.juggleHits = MAX_JUGGLE_HITS;
+        defender.y = 0.72;
+        defender.vy = 0.26;
+        defender.vx = attacker.facing * 0.25;
+        defender.comboCount = 1;
+        defender.comboDamage = dmg;
+        attacker.exMeter = Math.min(MAX_EX_METER, attacker.exMeter + 14);
+        events.push({
+          type: 'THROW_EXECUTE',
+          attackerId: attacker.playerId,
+          defenderId: defender.playerId,
+          x: (attacker.x + defender.x) * 0.5,
+          y: 1.25,
+          z: defender.z,
+          moveName: throwName
+        });
         events.push({
           type: 'HIT',
           attackerId: attacker.playerId,
           defenderId: defender.playerId,
           moveId: 'shoulder_throw',
           damage: dmg,
-          hitstop: 6,
+          hitstop: 9,
           x: defender.x,
-          y: 1.0,
+          y: 1.2,
           z: defender.z,
           heavy: true,
-          launches: false
+          launches: true
         });
-        events.push({
-          type: 'KNOCKDOWN',
-          defenderId: defender.playerId,
-          x: defender.x,
-          y: 0,
-          z: defender.z
-        });
-        this.hitstopFrames = Math.max(this.hitstopFrames, 6);
+        this.hitstopFrames = Math.max(this.hitstopFrames, 9);
       }
     }
   }
@@ -726,10 +746,24 @@ export class MatchEngine {
       defender.throwAttackerId = attacker.playerId;
       defender.pendingThrowDamage = move.damage;
       defender.currentMoveId = null;
+      defender.x = attacker.x + attacker.facing * 0.88;
+      defender.z = attacker.z;
+      defender.y = 0;
+      defender.vx = 0;
+      defender.vy = 0;
+      clampFighterToArena(defender);
       attacker.state = 'ATTACK_RECOVERY';
       attacker.stateFrame = 0;
-      attacker.stateDuration = THROW_TECH_WINDOW + 14;
+      attacker.stateDuration = THROW_TECH_WINDOW + 18;
       attacker.moveFrame = move.startup + move.active;
+      events.push({
+        type: 'THROW_CONNECT',
+        attackerId: attacker.playerId,
+        defenderId: defender.playerId,
+        x: (attacker.x + defender.x) * 0.5,
+        y: 1.15,
+        z: defender.z
+      });
       return;
     }
 

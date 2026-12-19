@@ -1,4 +1,5 @@
 import {
+  ARENA_HALF_WIDTH,
   BACKDASH_DURATION_FRAMES,
   BASE_GRAVITY,
   DASH_DURATION_FRAMES,
@@ -6,7 +7,8 @@ import {
   KNOCKDOWN_FRAMES,
   REVERSAL_WINDOW_FRAMES,
   SIDESTEP_DURATION_FRAMES,
-  WAKEUP_FRAMES
+  WAKEUP_FRAMES,
+  WALL_SPLAT_STUN_FRAMES
 } from './constants.ts';
 import { getRelativeDirection, isHoldingBack, isHoldingDown } from './input.ts';
 import type { InputTracker } from './input.ts';
@@ -326,6 +328,23 @@ export function stepFighterState(
     fighter.y += fighter.vy;
     const gravity = BASE_GRAVITY - fighter.juggleHits * JUGGLE_GRAVITY_STEP * Math.abs(BASE_GRAVITY);
     fighter.vy += gravity;
+    if (Math.abs(fighter.vx) >= 0.16 && Math.abs(fighter.x) >= ARENA_HALF_WIDTH - 0.16) {
+      const sign = Math.sign(fighter.x || 1);
+      fighter.x = sign * (ARENA_HALF_WIDTH - 0.16);
+      fighter.vx = -sign * 0.08;
+      fighter.vy = Math.max(0.08, fighter.vy * 0.4);
+      fighter.state = 'WALL_SPLAT';
+      fighter.stateFrame = 0;
+      fighter.stateDuration = WALL_SPLAT_STUN_FRAMES;
+      events.push({
+        type: 'WALL_SPLAT',
+        defenderId: fighter.playerId,
+        x: fighter.x,
+        y: Math.max(0.9, fighter.y),
+        z: fighter.z
+      });
+      return;
+    }
     if (fighter.y <= 0) {
       fighter.y = 0;
       fighter.vy = 0;

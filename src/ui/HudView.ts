@@ -250,6 +250,16 @@ export class HudView {
           this.setCallout(ev.defenderId === 1 ? 2 : 1, 'WALL SPLAT!', true);
           try { navigator.vibrate?.(35); } catch { /* noop */ }
           break;
+        case 'THROW_CONNECT':
+          this.setCallout(ev.attackerId, 'GRAB!', false);
+          try { navigator.vibrate?.(18); } catch { /* noop */ }
+          break;
+        case 'THROW_EXECUTE':
+          this.pulse(this.speedEl, 'on');
+          this.pulse(this.flashEl, 'on');
+          this.setCallout(ev.attackerId, ev.moveName.toUpperCase(), true);
+          try { navigator.vibrate?.([35, 20, 55]); } catch { /* noop */ }
+          break;
         case 'THROW_TECH':
           this.setCallout(1, 'THROW TECH', false);
           break;

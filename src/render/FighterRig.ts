@@ -900,6 +900,67 @@ export class FighterRig {
       };
     }
 
+    if (isThrow) {
+      if (fighter.state === 'THROW_STARTUP' || fighter.state === 'ATTACK_STARTUP') {
+        const raw = Math.min(1, fighter.stateFrame / Math.max(1, move.startup));
+        const reachPose: PoseAngles = {
+          ...NEUTRAL_POSE,
+          pelvisY: 0.84,
+          torsoLeanZ: -0.34,
+          torsoTwistY: -0.18,
+          lShoulderZ: 1.62,
+          lElbowZ: 0.25,
+          rShoulderZ: 1.68,
+          rElbowZ: 0.25,
+          lHipZ: 0.56,
+          lKneeZ: -0.62,
+          rHipZ: -0.45,
+          rKneeZ: -0.25
+        };
+        return lerpPose(NEUTRAL_POSE, reachPose, raw * raw);
+      }
+      // During ATTACK_RECOVERY (grab hold -> overhead hoist -> explosive hurl!)
+      const total = Math.max(1, fighter.stateDuration || 30);
+      const t = Math.min(1, fighter.stateFrame / total);
+      const hoistPose: PoseAngles = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.78,
+        torsoLeanZ: 0.28,
+        torsoTwistY: -0.65,
+        headNodZ: -0.18,
+        lShoulderZ: 2.35,
+        lElbowZ: 0.45,
+        rShoulderZ: 2.25,
+        rElbowZ: 0.45,
+        lHipZ: 0.48,
+        lKneeZ: -0.78,
+        rHipZ: -0.42,
+        rKneeZ: -0.42
+      };
+      const tossPose: PoseAngles = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.92,
+        torsoLeanZ: -0.52,
+        torsoTwistY: 0.92,
+        headNodZ: 0.22,
+        lShoulderZ: 1.98,
+        lElbowZ: 0.08,
+        rShoulderZ: 2.08,
+        rElbowZ: 0.08,
+        lHipZ: 0.65,
+        lKneeZ: -0.32,
+        rHipZ: -0.62,
+        rKneeZ: -0.18
+      };
+      if (t < 0.48) {
+        return lerpPose(NEUTRAL_POSE, hoistPose, t / 0.48);
+      }
+      if (t < 0.68) {
+        return lerpPose(hoistPose, tossPose, (t - 0.48) / 0.2);
+      }
+      return lerpPose(tossPose, NEUTRAL_POSE, (t - 0.68) / 0.32);
+    }
+
     if (fighter.state === 'ATTACK_STARTUP' || fighter.state === 'THROW_STARTUP') {
       const raw = Math.min(1, fighter.stateFrame / Math.max(1, move.startup));
       const t = raw * raw; // Snappy ease-in anticipation wind-up
@@ -1022,13 +1083,35 @@ export class FighterRig {
         pose.lElbowZ = 0.4;
         pose.rElbowZ = 0.5;
         break;
+      case 'THROWN': {
+        const flail = Math.sin(clockSeconds * 26);
+        this.root.rotation.z = -fighter.facing * (0.28 + Math.min(0.65, fighter.stateFrame * 0.04));
+        pose.pelvisY = 0.86;
+        pose.torsoLeanZ = 0.55;
+        pose.headNodZ = 0.35;
+        pose.lShoulderZ = -0.65 + flail * 0.45;
+        pose.rShoulderZ = -0.55 - flail * 0.45;
+        pose.lElbowZ = 0.55;
+        pose.rElbowZ = 0.65;
+        pose.lHipZ = 0.72 + flail * 0.25;
+        pose.lKneeZ = -0.95;
+        pose.rHipZ = 0.45 - flail * 0.25;
+        pose.rKneeZ = -0.75;
+        break;
+      }
       case 'LAUNCHED':
+        if (Math.abs(fighter.vx) > 0.12) {
+          // Dramatic tumbling spin as the fighter flies across the arena!
+          this.root.rotation.z = fighter.facing * fighter.stateFrame * 0.34;
+        }
         pose.pelvisY = 0.95;
         pose.torsoLeanZ = 0.85;
-        pose.lHipZ = 0.8;
-        pose.rHipZ = 0.5;
-        pose.lShoulderZ = -0.9;
-        pose.rShoulderZ = -0.8;
+        pose.lHipZ = 0.85;
+        pose.lKneeZ = -0.95;
+        pose.rHipZ = 0.55;
+        pose.rKneeZ = -0.65;
+        pose.lShoulderZ = -0.95;
+        pose.rShoulderZ = -0.85;
         break;
       case 'KNOCKDOWN':
       case 'DEFEAT':

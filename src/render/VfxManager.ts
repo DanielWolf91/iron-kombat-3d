@@ -228,6 +228,34 @@ export class VfxManager {
       } else if (ev.type === 'FINISHER_IMPACT') {
         this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.starHeavyMat, 3.0, 0.45);
         this.comicWord(new Vector3(ev.x, ev.y, ev.z), 'K.O.!', '#ff3b30', '#08090d', 2.2, 0.85);
+      } else if (ev.type === 'THROW_CONNECT') {
+        this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.hexMat, 1.75, 0.28);
+        this.comicWord(new Vector3(ev.x, ev.y, ev.z), 'GRAB!', '#eca114', '#08090d', 1.45, 0.48);
+        this.spawnBurst({
+          pos: new Vector3(ev.x, ev.y, ev.z),
+          count: 26,
+          c1: new Color4(0.95, 0.65, 0.1, 1),
+          c2: new Color4(1.0, 1.0, 1.0, 0.9),
+          minSize: 0.1,
+          maxSize: 0.24,
+          power: 4.0,
+          life: 0.28,
+          gravityY: 0
+        });
+      } else if (ev.type === 'THROW_EXECUTE') {
+        this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.starHeavyMat, 2.35, 0.38);
+        this.comicWord(new Vector3(ev.x, ev.y, ev.z), 'THROW!', '#2fb3f7', '#08090d', 1.85, 0.65);
+        this.spawnBurst({
+          pos: new Vector3(ev.x, ev.y, ev.z),
+          count: 54,
+          c1: new Color4(0.18, 0.7, 0.97, 1),
+          c2: new Color4(0.95, 0.65, 0.1, 1),
+          minSize: 0.14,
+          maxSize: 0.38,
+          power: 6.8,
+          life: 0.45,
+          gravityY: -2.5
+        });
       } else if (ev.type === 'BLOCK' || ev.type === 'THROW_TECH') {
         this.popup(new Vector3(ev.x, ev.y, ev.z - 0.3), this.hexMat, 1.3, 0.24);
       }

@@ -400,4 +400,24 @@ describe('Selloken NX — Deterministic 60 FPS Combat Engine', () => {
     }
     expect(second.some((e) => e.type === 'STAGE_BREAK')).toBe(true);
   });
+
+  it('animates throw clinch lift and launches defender flying across the arena with THROW_EXECUTE', () => {
+    const eng = new MatchEngine({ mode: 'TRAINING', p1Character: 'kaze', p2Character: 'vex', training: { autoHeal: false } });
+    walkClose(eng, 0.95);
+    const startX = eng.getSnapshot().p2.x;
+    const events: CombatEvent[] = [];
+    let lifted = false;
+    let sawLaunchFast = false;
+    for (let f = 0; f < 55; f++) {
+      events.push(...eng.step({ ...createEmptyInput(), throwBtn: f === 0 }, createEmptyInput()));
+      const s = eng.getSnapshot();
+      if (s.p2.state === 'THROWN' && s.p2.y > 0.2) lifted = true;
+      if (s.p2.state === 'LAUNCHED' && Math.abs(s.p2.vx) >= 0.2) sawLaunchFast = true;
+    }
+    expect(events.some((e) => e.type === 'THROW_CONNECT')).toBe(true);
+    expect(events.some((e) => e.type === 'THROW_EXECUTE')).toBe(true);
+    expect(lifted).toBe(true);
+    expect(sawLaunchFast).toBe(true);
+    expect(eng.getSnapshot().p2.x - startX).toBeGreaterThan(2.0);
+  });
 });

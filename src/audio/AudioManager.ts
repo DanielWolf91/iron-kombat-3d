@@ -437,6 +437,16 @@ export class AudioManager {
         case 'KNOCKDOWN':
           this.playHit(true, false);
           break;
+        case 'THROW_CONNECT':
+          this.playBlock();
+          this.playCharacterGrunt(ev.attackerId, false);
+          break;
+        case 'THROW_EXECUTE':
+          this.duckMusic(800);
+          this.playKoDrop();
+          this.playHit(true, true);
+          this.announce('Throw!');
+          break;
         case 'THROW_TECH':
           this.playBlock();
           break;
