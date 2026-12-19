@@ -110,14 +110,24 @@ export function startMove(
     fighter.rageUsed = true;
   }
 
+  const movingStates = new Set([
+    'WALK_FORWARD',
+    'WALK_BACKWARD',
+    'DASH',
+    'BACKDASH',
+    'SIDESTEP',
+    'JUMP'
+  ]);
+  const carryMomentum = movingStates.has(fighter.state);
+
   fighter.currentMoveId = move.id;
   fighter.moveFrame = 0;
   fighter.stateFrame = 0;
   fighter.hasHitCurrentMove = false;
   fighter.projectileSpawned = false;
   fighter.lastCancelHit = false;
-  fighter.vx = 0;
-  fighter.vz = 0;
+  fighter.vx = carryMomentum ? fighter.vx * 0.55 : 0;
+  fighter.vz = carryMomentum ? fighter.vz * 0.45 : 0;
 
   if (move.category === 'THROW') {
     fighter.state = 'THROW_STARTUP';
@@ -299,6 +309,21 @@ export function stepFighterState(
     }
 
     fighter.x += fighter.vx;
+    fighter.z += fighter.vz;
+    fighter.vz *= 0.85;
+    if (fighter.y > 0 || fighter.vy > 0) {
+      fighter.y += fighter.vy;
+      fighter.vy += BASE_GRAVITY;
+      if (fighter.y <= 0) {
+        fighter.y = 0;
+        fighter.vy = 0;
+      }
+    }
+    if (opts.allowControl && fighter.state === 'ATTACK_STARTUP' && move.category === 'NORMAL') {
+      const dir = getRelativeDirection(input, fighter.facing);
+      if (dir === 'F') fighter.vx = Math.max(fighter.vx, fighter.facing * 0.042);
+      else if (dir === 'B') fighter.vx = Math.min(fighter.vx, -fighter.facing * 0.028);
+    }
     return;
   }
 
@@ -394,6 +419,19 @@ export function stepFighterState(
     fighter.x += fighter.vx;
     fighter.y += fighter.vy;
     fighter.vy += BASE_GRAVITY;
+    if (opts.allowControl && fighter.stateFrame >= 2 && fighter.y > 0.15) {
+      const rageActive = fighter.hp <= 30 && fighter.hp > 0;
+      const moveId = tracker.consumeBufferedMove(charDef, {
+        exMeter: fighter.exMeter,
+        rageActive,
+        rageUsed: fighter.rageUsed,
+        canFinisher: opts.canFinisher
+      });
+      if (moveId && charDef.moves[moveId] && charDef.moves[moveId].category !== 'THROW') {
+        startMove(fighter, charDef.moves[moveId], charDef, events);
+        return;
+      }
+    }
     if (fighter.y <= 0) {
       fighter.y = 0;
       fighter.vy = 0;
@@ -408,7 +446,7 @@ export function stepFighterState(
   if (fighter.state === 'DASH' || fighter.state === 'BACKDASH') {
     fighter.stateFrame++;
     fighter.x += fighter.vx;
-    if (opts.allowControl && fighter.stateFrame >= 4 && fighter.state === 'DASH') {
+    if (opts.allowControl && fighter.stateFrame >= 2) {
       const rageActive = fighter.hp <= 30 && fighter.hp > 0;
       const moveId = tracker.consumeBufferedMove(charDef, {
         exMeter: fighter.exMeter,
@@ -432,6 +470,19 @@ export function stepFighterState(
   if (fighter.state === 'SIDESTEP') {
     fighter.stateFrame++;
     fighter.z += fighter.vz;
+    if (opts.allowControl && fighter.stateFrame >= 2) {
+      const rageActive = fighter.hp <= 30 && fighter.hp > 0;
+      const moveId = tracker.consumeBufferedMove(charDef, {
+        exMeter: fighter.exMeter,
+        rageActive,
+        rageUsed: fighter.rageUsed,
+        canFinisher: opts.canFinisher
+      });
+      if (moveId && charDef.moves[moveId]) {
+        startMove(fighter, charDef.moves[moveId], charDef, events);
+        return;
+      }
+    }
     if (fighter.stateFrame >= fighter.stateDuration) {
       fighter.state = 'IDLE';
       fighter.stateFrame = 0;

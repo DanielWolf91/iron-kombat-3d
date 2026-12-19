@@ -23,6 +23,8 @@ import type {
   MoveData
 } from '../engine/types.ts';
 import { generateHeadFaceDataUrl } from './FaceFilter.ts';
+import { MOVE_ANIMATIONS_100 } from './MoveAnimations100.ts';
+import type { MoveAnimDef } from './MoveAnimations100.ts';
 import { convertGlbMaterialsToToon } from './ToonMaterial.ts';
 
 interface PoseAngles {
@@ -192,6 +194,15 @@ export class FighterRig {
   private loadToken = 0;
   private armDropAngle = 0.76;
   private currentPose: PoseAngles = { ...NEUTRAL_POSE };
+  private previewAnim: MoveAnimDef | null = null;
+  private previewElapsed = 0;
+
+  playCatalogPreview(animId: string): void {
+    const def = MOVE_ANIMATIONS_100[animId];
+    if (!def) return;
+    this.previewAnim = def;
+    this.previewElapsed = 0;
+  }
 
   constructor(
     playerId: 1 | 2,
@@ -1164,6 +1175,30 @@ export class FighterRig {
         break;
       default:
         break;
+    }
+
+    if (this.previewAnim) {
+      this.previewElapsed += Math.max(0.001, dt);
+      const totalSec = Math.max(0.45, this.previewAnim.durationFrames / 60);
+      const u = this.previewElapsed / totalSec;
+      if (u >= 1) {
+        this.previewAnim = null;
+      } else {
+        const a = this.previewAnim;
+        if (u < 0.34) {
+          pose = lerpPose(NEUTRAL_POSE, a.startup, u / 0.34);
+        } else if (u < 0.62) {
+          pose = lerpPose(a.startup, a.active, Math.min(1, (u - 0.34) / 0.14));
+        } else {
+          pose = lerpPose(a.active, NEUTRAL_POSE, (u - 0.62) / 0.38);
+        }
+        if (a.spinZ !== 0) {
+          this.root.rotation.z = fighter.facing * a.spinZ * Math.sin(u * Math.PI);
+        }
+        if (a.bodyBobY !== 0) {
+          this.root.position.y = fighter.y + a.bodyBobY * Math.sin(u * Math.PI);
+        }
+      }
     }
 
     // Smooth fighting-game pose blending: razor-sharp snap on active hit frames, fluid flow on movement/recovery

@@ -7,16 +7,19 @@ import {
   loadCompletedTrials
 } from '../data/tournament.ts';
 import type { ArcadeLadderState, TournamentPlayer, TournamentState } from '../data/tournament.ts';
+import { CATALOG_CATEGORIES, MOVES_100 } from '../data/moves100.ts';
+import type { CatalogCategory } from '../data/moves100.ts';
 import type { CharacterId, ComboRouteDef } from '../engine/types.ts';
 import type { P2PManager, P2PStatus } from '../net/P2PManager.ts';
 
-export type ModesTab = 'ARCADE' | 'TRIALS' | 'TOURNAMENT' | 'ONLINE';
+export type ModesTab = 'ARCADE' | 'TRIALS' | 'CATALOG' | 'TOURNAMENT' | 'ONLINE';
 
 export interface ModesModalCallbacks {
   onStartArcade: (ladder: ArcadeLadderState) => void;
   onStartTrial: (charId: CharacterId, route: ComboRouteDef) => void;
   onStartTournamentMatch: (state: TournamentState) => void;
   onStartOnlineMatch: (role: 'HOST' | 'GUEST') => void;
+  onPreviewAnim: (animId: string) => void;
 }
 
 export class ModesModal {
@@ -24,6 +27,8 @@ export class ModesModal {
   private tab: ModesTab = 'ARCADE';
   private arcadeChar: CharacterId = 'kaze';
   private trialChar: CharacterId = 'kaze';
+  private catalogFilter: CatalogCategory | 'ALL' = 'ALL';
+  private catalogQuery = '';
   private tournamentSize: 4 | 8 | 16 = 4;
   private tournamentNames = 'Kamil\nAnia\nTomek\nKasia';
   private tournamentState: TournamentState | null = null;
@@ -114,6 +119,47 @@ export class ModesModal {
           }).join('')}
         </div>
       `;
+    } else if (this.tab === 'CATALOG') {
+      const q = this.catalogQuery.trim().toLowerCase();
+      const filtered = MOVES_100.filter((m) => {
+        if (this.catalogFilter !== 'ALL' && m.category !== this.catalogFilter) return false;
+        if (!q) return true;
+        return (
+          m.name.toLowerCase().includes(q) ||
+          m.input.toLowerCase().includes(q) ||
+          m.tags.some((t) => t.toLowerCase().includes(q)) ||
+          m.animationId.includes(q)
+        );
+      });
+      body = `
+        <div class="panel-mini-title">BAZA ${MOVES_100.length} CIOSÓW & ${MOVES_100.length} ANIMACJI 3D (${filtered.length} widocznych)</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center;">
+          <input type="text" id="input-catalog-search" placeholder="Szukaj (np. kick, spin, air, anim_042)..." value="${this.catalogQuery.replace(/"/g, '&quot;')}" style="flex:1;min-width:180px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:12px;" />
+        </div>
+        <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
+          <button type="button" class="tab-btn ${this.catalogFilter === 'ALL' ? 'active' : ''}" data-cat-filter="ALL" style="font-size:10px;padding:4px 8px;">ALL (100)</button>
+          ${CATALOG_CATEGORIES.map((c) => `
+            <button type="button" class="tab-btn ${this.catalogFilter === c ? 'active' : ''}" data-cat-filter="${c}" style="font-size:10px;padding:4px 8px;">${c}</button>`).join('')}
+        </div>
+        <div style="max-height:300px;overflow:auto;display:grid;gap:6px;">
+          ${filtered.map((m) => `
+            <div style="display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;background:rgba(30,41,59,0.65);border:1px solid rgba(47,179,247,0.28);border-radius:8px;padding:7px 10px;font-size:11px;">
+              <div>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <strong style="color:#f8fafc;">#${String(m.index).padStart(3, '0')} ${m.name}</strong>
+                  <code style="color:#eca114;">${m.input}</code>
+                  <span style="color:#2fb3f7;font-size:10px;">${m.category}</span>
+                  <span style="opacity:0.65;font-size:10px;">${m.animationId}</span>
+                </div>
+                <div style="opacity:0.82;margin-top:2px;">
+                  ${m.height} · DMG ${m.damage} · ${m.startup}/${m.active}/${m.recovery}f · OnHit ${m.onHit > 0 ? `+${m.onHit}` : m.onHit} · OnBlk ${m.onBlock > 0 ? `+${m.onBlock}` : m.onBlock}
+                </div>
+                <div style="opacity:0.7;font-size:10px;">${m.description}</div>
+              </div>
+              <button type="button" class="btn-small" data-preview-anim="${m.animationId}" style="white-space:nowrap;">PODGLĄD 3D</button>
+            </div>`).join('')}
+        </div>
+      `;
     } else if (this.tab === 'TOURNAMENT') {
       if (this.tournamentState) {
         const st = this.tournamentState;
@@ -179,12 +225,13 @@ export class ModesModal {
     }
 
     this.root.innerHTML = `
-      <div class="modal-card" style="max-width:780px;width:94vw;">
+      <div class="modal-card" style="max-width:820px;width:94vw;">
         <div class="panel-header-row">
           <h2 class="panel-title">TRYBY & SPOŁECZNOŚĆ</h2>
           <div class="modal-tabs" style="flex-wrap:wrap;">
             <button type="button" class="tab-btn ${this.tab === 'ARCADE' ? 'active' : ''}" data-mtab="ARCADE">ARCADE</button>
             <button type="button" class="tab-btn ${this.tab === 'TRIALS' ? 'active' : ''}" data-mtab="TRIALS">TRIALS</button>
+            <button type="button" class="tab-btn ${this.tab === 'CATALOG' ? 'active' : ''}" data-mtab="CATALOG">100 CIOSÓW</button>
             <button type="button" class="tab-btn ${this.tab === 'TOURNAMENT' ? 'active' : ''}" data-mtab="TOURNAMENT">TURNIEJ</button>
             <button type="button" class="tab-btn ${this.tab === 'ONLINE' ? 'active' : ''}" data-mtab="ONLINE">ONLINE P2P</button>
           </div>
@@ -233,6 +280,30 @@ export class ModesModal {
         if (!route) return;
         this.close();
         this.callbacks.onStartTrial(this.trialChar, route);
+      });
+    });
+
+    this.root.querySelectorAll<HTMLElement>('[data-cat-filter]').forEach((el) => {
+      el.addEventListener('click', () => {
+        this.catalogFilter = el.dataset.catFilter as CatalogCategory | 'ALL';
+        this.render();
+      });
+    });
+    const searchEl = this.root.querySelector<HTMLInputElement>('#input-catalog-search');
+    searchEl?.addEventListener('input', () => {
+      this.catalogQuery = searchEl.value;
+      const pos = searchEl.selectionStart ?? this.catalogQuery.length;
+      this.render();
+      const refocused = this.root.querySelector<HTMLInputElement>('#input-catalog-search');
+      if (refocused) {
+        refocused.focus();
+        refocused.setSelectionRange(pos, pos);
+      }
+    });
+    this.root.querySelectorAll<HTMLElement>('[data-preview-anim]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const animId = el.dataset.previewAnim;
+        if (animId) this.callbacks.onPreviewAnim(animId);
       });
     });
 

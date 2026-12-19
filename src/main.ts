@@ -150,6 +150,10 @@ function bootstrap(): void {
       trialHud.stop();
       onlineRole = role;
       startFight('kaze', 'vex', 'LOCAL_2P', 'MEDIUM', null, null);
+    },
+    onPreviewAnim: (animId) => {
+      audio.unlock();
+      sceneManager.previewCatalogAnim(animId);
     }
   });
 

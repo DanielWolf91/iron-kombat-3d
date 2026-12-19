@@ -310,6 +310,10 @@ export class SceneManager {
     this.p2Rig.setAppearance(p2);
   }
 
+  previewCatalogAnim(animId: string): void {
+    this.p1Rig.playCatalogPreview(animId);
+  }
+
   dispose(): void {
     window.removeEventListener('resize', this.handleResize);
     this.scene.dispose();

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_LIST } from '../src/data/characters/index.ts';
 import { MARCUS } from '../src/data/characters/marcus.ts';
+import { MOVES_100 } from '../src/data/moves100.ts';
+import { MOVE_ANIMATIONS_100 } from '../src/render/MoveAnimations100.ts';
 import { FightingAI, getReactionDelayFrames } from '../src/engine/ai.ts';
 import { MatchEngine } from '../src/engine/combat.ts';
 import { ARENA_HALF_WIDTH, MAX_HP, MAX_JUGGLE_HITS } from '../src/engine/constants.ts';
@@ -419,5 +421,37 @@ describe('Selloken NX — Deterministic 60 FPS Combat Engine', () => {
     expect(lifted).toBe(true);
     expect(sawLaunchFast).toBe(true);
     expect(eng.getSnapshot().p2.x - startX).toBeGreaterThan(2.0);
+  });
+
+  it('allows attacking while jumping, sidestepping, and dashing with carried momentum', () => {
+    const eng = new MatchEngine({ mode: 'TRAINING', p1Character: 'kaze', p2Character: 'vex', training: { autoHeal: false } });
+    // Jump attack keeps airborne y > 0 during ATTACK_STARTUP
+    eng.step({ ...createEmptyInput(), up: true, right: true }, createEmptyInput());
+    stepN(eng, 4);
+    expect(eng.getSnapshot().p1.state).toBe('JUMP');
+    eng.step({ ...createEmptyInput(), p2: true }, createEmptyInput());
+    const airSnap = eng.getSnapshot().p1;
+    expect(airSnap.state).toBe('ATTACK_STARTUP');
+    expect(airSnap.y).toBeGreaterThan(0.15);
+    expect(airSnap.vx).toBeGreaterThan(0);
+
+    // Sidestep attack preserves lateral z drift
+    eng.resetTrainingPositions();
+    eng.step({ ...createEmptyInput(), sidestepIn: true }, createEmptyInput());
+    stepN(eng, 3);
+    eng.step({ ...createEmptyInput(), p1: true }, createEmptyInput());
+    const ssSnap = eng.getSnapshot().p1;
+    expect(ssSnap.state).toBe('ATTACK_STARTUP');
+    expect(ssSnap.vz).toBeLessThan(0);
+  });
+
+  it('exposes exactly 100 moves and 100 unique 3D keyframe animations', () => {
+    expect(MOVES_100.length).toBe(100);
+    const animIds = new Set(MOVES_100.map((m) => m.animationId));
+    expect(animIds.size).toBe(100);
+    expect(Object.keys(MOVE_ANIMATIONS_100).length).toBe(100);
+    for (const m of MOVES_100) {
+      expect(MOVE_ANIMATIONS_100[m.animationId]).toBeDefined();
+    }
   });
 });

@@ -93,7 +93,7 @@ export class InputController {
     const input = createEmptyInput();
     if (this.keys.has('KeyA') || this.virtualP1.left) input.left = true;
     if (this.keys.has('KeyD') || this.virtualP1.right) input.right = true;
-    if (this.keys.has('KeyW') || this.virtualP1.up) input.up = true;
+    if (this.keys.has('KeyW') || this.keys.has('Space') || this.virtualP1.up) input.up = true;
     if (this.keys.has('KeyS') || this.virtualP1.down) input.down = true;
     if (this.keys.has('KeyQ') || this.virtualP1.sidestepIn) input.sidestepIn = true;
     if (this.keys.has('KeyE') || this.virtualP1.sidestepOut) input.sidestepOut = true;

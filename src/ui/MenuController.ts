@@ -19,7 +19,7 @@ export interface MenuCallbacks {
   ) => void;
   onSelectArena: (arenaId: ArenaId) => void;
   onOpenFaceStudio: () => void;
-  onOpenModes: (tab: 'ARCADE' | 'TRIALS' | 'TOURNAMENT' | 'ONLINE') => void;
+  onOpenModes: (tab: 'ARCADE' | 'TRIALS' | 'CATALOG' | 'TOURNAMENT' | 'ONLINE') => void;
   onSelectPreviewChars: (
     p1: CharacterId,
     p2: CharacterId,
@@ -160,6 +160,10 @@ export class MenuController {
             <span>COMBO TRIALS</span>
             <span class="btn-sub">WYZWANIA · GWIAZDKI</span>
           </button>
+          <button type="button" class="action-btn" id="btn-open-catalog">
+            <span>BAZA 100 CIOSÓW</span>
+            <span class="btn-sub">100 ANIMACJI · PODGLĄD 3D</span>
+          </button>
           <button type="button" class="action-btn" id="btn-open-online">
             <span>ONLINE P2P</span>
             <span class="btn-sub">WebRTC · BEZ SERWERA</span>
@@ -200,6 +204,10 @@ export class MenuController {
     this.mainMenuEl.querySelector('#btn-open-trials')?.addEventListener('click', () => {
       this.audio.unlock();
       this.callbacks.onOpenModes('TRIALS');
+    });
+    this.mainMenuEl.querySelector('#btn-open-catalog')?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.callbacks.onOpenModes('CATALOG');
     });
     this.mainMenuEl.querySelector('#btn-open-online')?.addEventListener('click', () => {
       this.audio.unlock();
