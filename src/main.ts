@@ -55,6 +55,7 @@ function bootstrap(): void {
   });
 
   const menus = new MenuController(audio, {
+    onSelectArena: (arenaId) => sceneManager.setArena(arenaId),
     onOpenFaceStudio: () => faceStudio.open(),
     onSelectPreviewChars: (p1, p2, a1, a2) => {
       engine.initMatch(p1, p2, activeMode);

@@ -10,10 +10,11 @@ import {
   TargetCamera,
   Vector3
 } from '@babylonjs/core';
-import { CRIMSON_SANCTUM } from '../data/arenas/crimsonSanctum.ts';
+import { getArenaDef } from '../data/arenas/index.ts';
+import type { ArenaId } from '../data/arenas/index.ts';
 import type { CombatEvent, FighterAppearance, MatchSnapshot } from '../engine/types.ts';
 import { bindToonCamera } from './ToonMaterial.ts';
-import { buildCrimsonSanctumArena } from './ArenaBuilder.ts';
+import { buildArena, disposeArena } from './ArenaBuilder.ts';
 import type { ArenaRefs } from './ArenaBuilder.ts';
 import { FighterRig } from './FighterRig.ts';
 import { HitboxDebugRenderer } from './HitboxDebugRenderer.ts';
@@ -23,7 +24,11 @@ export class SceneManager {
   private engine: Engine;
   private scene: Scene;
   private camera: TargetCamera;
+  private shadowGenerator: ShadowGenerator;
   private arena: ArenaRefs;
+  private activeArenaId: ArenaId = 'sky_tournament';
+  private baseHemiIntensity = 0.96;
+  private baseKeyIntensity = 1.55;
   private p1Rig: FighterRig;
   private p2Rig: FighterRig;
   private vfx: VfxManager;
@@ -46,10 +51,7 @@ export class SceneManager {
     });
 
     this.scene = new Scene(this.engine);
-    this.scene.clearColor = Color4.FromHexString(`${CRIMSON_SANCTUM.palette.sky}ff`);
     this.scene.fogMode = Scene.FOGMODE_EXP2;
-    this.scene.fogDensity = 0.022;
-    this.scene.fogColor = Color3.FromHexString(CRIMSON_SANCTUM.palette.fog);
 
     this.camera = new TargetCamera('fightCam', this.camPos.clone(), this.scene);
     this.camera.fov = 0.72;
@@ -57,33 +59,66 @@ export class SceneManager {
     this.camera.setTarget(this.camTarget.clone());
 
     this.hemiLight = new HemisphericLight('hemiLight', new Vector3(0, 1, 0), this.scene);
-    this.hemiLight.intensity = 0.88;
-    this.hemiLight.diffuse = Color3.FromHexString('#dce2f5');
-    this.hemiLight.groundColor = Color3.FromHexString('#2d1822');
-
     this.keyLight = new DirectionalLight('keyLight', new Vector3(-0.35, -1, 0.52), this.scene);
     this.keyLight.position = new Vector3(4, 10, -5);
-    this.keyLight.intensity = 1.45;
-    this.keyLight.diffuse = Color3.FromHexString('#ffe6c9');
 
-    const shadowGenerator = new ShadowGenerator(1024, this.keyLight);
-    shadowGenerator.useBlurExponentialShadowMap = true;
-    shadowGenerator.blurKernel = 12;
+    this.shadowGenerator = new ShadowGenerator(1024, this.keyLight);
+    this.shadowGenerator.useBlurExponentialShadowMap = true;
+    this.shadowGenerator.blurKernel = 12;
 
     const glow = new GlowLayer('glowLayer', this.scene, {
       mainTextureFixedSize: 256,
       blurKernelSize: 32
     });
-    glow.intensity = 0.65;
+    glow.intensity = 0.55;
 
     bindToonCamera(this.scene);
-    this.arena = buildCrimsonSanctumArena(this.scene, shadowGenerator);
-    this.p1Rig = new FighterRig(1, 'kaze', this.scene, shadowGenerator);
-    this.p2Rig = new FighterRig(2, 'vex', this.scene, shadowGenerator);
+    this.arena = buildArena(this.activeArenaId, this.scene, this.shadowGenerator);
+    this.applyArenaLighting(this.activeArenaId);
+    this.p1Rig = new FighterRig(1, 'kaze', this.scene, this.shadowGenerator);
+    this.p2Rig = new FighterRig(2, 'vex', this.scene, this.shadowGenerator);
     this.vfx = new VfxManager(this.scene);
     this.debugBoxes = new HitboxDebugRenderer(this.scene);
 
     window.addEventListener('resize', this.handleResize);
+  }
+
+  private applyArenaLighting(arenaId: ArenaId): void {
+    const def = getArenaDef(arenaId);
+    this.scene.clearColor = Color4.FromHexString(`${def.palette.sky}ff`);
+    this.scene.fogColor = Color3.FromHexString(def.palette.fog);
+    if (arenaId === 'sky_tournament') {
+      this.scene.fogDensity = 0.012;
+      this.baseHemiIntensity = 1.05;
+      this.baseKeyIntensity = 1.6;
+      this.hemiLight.diffuse = Color3.FromHexString('#ffffff');
+      this.hemiLight.groundColor = Color3.FromHexString('#7db9e8');
+      this.keyLight.diffuse = Color3.FromHexString('#fff6e0');
+    } else if (arenaId === 'cyber_dojo') {
+      this.scene.fogDensity = 0.024;
+      this.baseHemiIntensity = 0.78;
+      this.baseKeyIntensity = 1.35;
+      this.hemiLight.diffuse = Color3.FromHexString('#a8e4ff');
+      this.hemiLight.groundColor = Color3.FromHexString('#1e1438');
+      this.keyLight.diffuse = Color3.FromHexString('#d6f2ff');
+    } else {
+      this.scene.fogDensity = 0.022;
+      this.baseHemiIntensity = 0.88;
+      this.baseKeyIntensity = 1.45;
+      this.hemiLight.diffuse = Color3.FromHexString('#dce2f5');
+      this.hemiLight.groundColor = Color3.FromHexString('#2d1822');
+      this.keyLight.diffuse = Color3.FromHexString('#ffe6c9');
+    }
+    this.hemiLight.intensity = this.baseHemiIntensity;
+    this.keyLight.intensity = this.baseKeyIntensity;
+  }
+
+  setArena(arenaId: ArenaId): void {
+    if (arenaId === this.activeArenaId) return;
+    this.activeArenaId = arenaId;
+    disposeArena(this.arena);
+    this.arena = buildArena(arenaId, this.scene, this.shadowGenerator);
+    this.applyArenaLighting(arenaId);
   }
 
   private handleResize = (): void => {
@@ -135,15 +170,15 @@ export class SceneManager {
 
     // Super freeze / Finisher dramatic lighting dim
     if (snapshot.superFreezeFrames > 0 || snapshot.phase === 'FINISHER_WINDOW') {
-      this.hemiLight.intensity = 0.34;
-      this.keyLight.intensity = 0.95;
+      this.hemiLight.intensity = this.baseHemiIntensity * 0.4;
+      this.keyLight.intensity = this.baseKeyIntensity * 0.65;
     } else {
-      this.hemiLight.intensity = 0.88;
-      this.keyLight.intensity = 1.45;
+      this.hemiLight.intensity = this.baseHemiIntensity;
+      this.keyLight.intensity = this.baseKeyIntensity;
     }
 
-    this.p1Rig.updateFromSnapshot(snapshot.p1, this.clockSeconds);
-    this.p2Rig.updateFromSnapshot(snapshot.p2, this.clockSeconds);
+    this.p1Rig.updateFromSnapshot(snapshot.p1, this.clockSeconds, dt);
+    this.p2Rig.updateFromSnapshot(snapshot.p2, this.clockSeconds, dt);
     this.vfx.update(dt, snapshot.projectiles, frozen);
     this.debugBoxes.update(snapshot);
 

@@ -1,4 +1,6 @@
 import type { AudioManager, AudioVolumes } from '../audio/AudioManager.ts';
+import { ARENA_LIST } from '../data/arenas/index.ts';
+import type { ArenaId } from '../data/arenas/index.ts';
 import { CHARACTER_LIST, getCharacterDef } from '../data/characters/index.ts';
 import type { AiDifficulty, CharacterId, FighterAppearance, GameMode } from '../engine/types.ts';
 import { loadCustomFighters, profileToAppearance } from '../data/customRoster.ts';
@@ -15,6 +17,7 @@ export interface MenuCallbacks {
     a1: FighterAppearance | null,
     a2: FighterAppearance | null
   ) => void;
+  onSelectArena: (arenaId: ArenaId) => void;
   onOpenFaceStudio: () => void;
   onSelectPreviewChars: (
     p1: CharacterId,
@@ -39,6 +42,7 @@ export class MenuController {
   private selectedMode: GameMode = 'VS_AI';
   private selectedP1: CharacterId = 'kaze';
   private selectedP2: CharacterId = 'vex';
+  private selectedArena: ArenaId = 'sky_tournament';
   private selectedDiff: AiDifficulty = 'MEDIUM';
   private customP1: CustomFighterProfile | null = null;
   private customP2: CustomFighterProfile | null = null;
@@ -281,6 +285,22 @@ export class MenuController {
           </div>
         </div>
 
+        <div class="arena-select-bar" role="group" aria-label="Wybór areny">
+          <span class="pick-label">ARENA</span>
+          <div class="arena-chip-row">
+            ${ARENA_LIST.map(
+              (a) => `
+              <button type="button" class="arena-chip ${a.id === this.selectedArena ? 'selected' : ''}" id="btn-arena-${a.id}" data-arena="${a.id}">
+                <span class="arena-swatch" style="background:linear-gradient(135deg, ${a.palette.sky} 0%, ${a.palette.accentCrimson} 55%, ${a.palette.emberGold} 100%)"></span>
+                <span>
+                  <strong>${a.name}</strong>
+                  <small>${a.subtitle}</small>
+                </span>
+              </button>`
+            ).join('')}
+          </div>
+        </div>
+
         <div class="char-select-footer">
           <div class="difficulty-wrap ${this.selectedMode === 'VS_AI' ? '' : 'hidden'}">
             <label for="select-ai-difficulty">Poziom AI:</label>
@@ -302,6 +322,13 @@ export class MenuController {
         this.customP1 ? profileToAppearance(this.customP1) : null,
         this.customP2 ? profileToAppearance(this.customP2) : null
       );
+    for (const a of ARENA_LIST) {
+      this.charSelectEl.querySelector(`#btn-arena-${a.id}`)?.addEventListener('click', () => {
+        this.selectedArena = a.id as ArenaId;
+        this.callbacks.onSelectArena(this.selectedArena);
+        this.renderCharSelect();
+      });
+    }
     for (const c of CHARACTER_LIST) {
       for (const pl of [1, 2] as const) {
         this.charSelectEl.querySelector(`#btn-p${pl}-${c.id}`)?.addEventListener('click', () => {

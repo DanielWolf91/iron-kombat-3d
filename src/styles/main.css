@@ -1971,3 +1971,67 @@ body.touch-controls-active .meter-block {
   }
 }
 
+/* ===== Arena Selector Bar (Character Select) ===== */
+.arena-select-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.arena-chip-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.arena-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #17223a;
+  border: 2px solid #3f5885;
+  color: var(--ivory);
+  text-align: left;
+  cursor: pointer;
+  font-family: var(--font-hud);
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.arena-chip:hover {
+  border-color: var(--crimson);
+}
+
+.arena-chip.selected {
+  border-color: var(--gold);
+  background: #1f3c66;
+}
+
+.arena-chip strong {
+  display: block;
+  font-size: 0.86rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.arena-chip small {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.arena-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  flex: none;
+}
+
+@media (max-width: 720px) {
+  .arena-chip-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+

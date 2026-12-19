@@ -191,6 +191,7 @@ export class FighterRig {
   private loadedKey = '';
   private loadToken = 0;
   private armDropAngle = 0.76;
+  private currentPose: PoseAngles = { ...NEUTRAL_POSE };
 
   constructor(
     playerId: 1 | 2,
@@ -519,112 +520,258 @@ export class FighterRig {
   }
 
   private computeAttackPose(fighter: FighterSnapshot, move: MoveData): PoseAngles {
+    const id = move.id;
     const isLow = move.height === 'LOW';
-    const isKick = move.id === 'low_shin_kick' || move.id === 'iron_sweep' || move.id === 'spinning_high';
-    const isLauncher = move.id === 'df2_launcher' || move.id === 'rising_dragon' || move.id === 'corporate_slam';
+    const isSweep = id === 'iron_sweep' || id === 'hellslide_sweep' || id === 'chair_sweep';
+    const isLowKick = isLow && !isSweep;
+    const isHighKick = id === 'spinning_high' || id === 'high_kick' || id === 'coffee_backfist';
+    const isLauncher = id === 'df2_launcher' || id === 'rising_dragon' || id === 'corporate_slam' || move.launches;
+    const isHookOrElbow = id === 'shattering_elbow' || id === 'reaper_overhead' || id === 'overtime_lariat' || id === 'deadline_hook';
     const isThrow = move.category === 'THROW';
+    const isProjectile = !!move.isProjectile;
     const isSuper = move.category === 'SUPER' || move.category === 'FINISHER';
 
     let startupPose: PoseAngles;
     let activePose: PoseAngles;
 
-    if (isLow) {
+    if (isSuper) {
       startupPose = {
         ...NEUTRAL_POSE,
-        pelvisY: 0.58,
-        torsoLeanZ: -0.35,
-        rHipZ: -0.7,
-        rKneeZ: -0.9
+        pelvisY: 0.72,
+        torsoLeanZ: -0.34,
+        torsoTwistY: -0.78,
+        headNodZ: 0.18,
+        lShoulderZ: -0.55,
+        lElbowZ: 1.35,
+        rShoulderZ: -0.65,
+        rElbowZ: 1.35,
+        lHipZ: 0.62,
+        lKneeZ: -0.92,
+        rHipZ: -0.45,
+        rKneeZ: -0.55
       };
       activePose = {
         ...NEUTRAL_POSE,
-        pelvisY: 0.44,
-        torsoLeanZ: 0.35,
-        torsoTwistY: -0.55,
-        rHipZ: 1.38,
-        rKneeZ: -0.08,
-        lHipZ: -0.85,
-        lKneeZ: -1.1
+        pelvisY: 1.02,
+        torsoLeanZ: 0.24,
+        torsoTwistY: 0.72,
+        headNodZ: -0.18,
+        lShoulderZ: 1.72,
+        lElbowZ: 0.10,
+        rShoulderZ: 2.15,
+        rElbowZ: 0.08,
+        lHipZ: 0.32,
+        lKneeZ: -0.22,
+        rHipZ: -0.42,
+        rKneeZ: -0.12
       };
-    } else if (isKick) {
+    } else if (isSweep) {
       startupPose = {
         ...NEUTRAL_POSE,
-        torsoLeanZ: 0.15,
-        torsoTwistY: 0.45,
-        rHipZ: 0.9,
-        rKneeZ: -1.6
+        pelvisY: 0.56,
+        torsoLeanZ: -0.38,
+        torsoTwistY: 0.65,
+        rHipZ: -0.75,
+        rKneeZ: -1.15,
+        lHipZ: 0.85,
+        lKneeZ: -1.45
       };
       activePose = {
         ...NEUTRAL_POSE,
-        torsoLeanZ: 0.48,
-        torsoTwistY: -0.6,
-        rHipZ: 1.72,
+        pelvisY: 0.42,
+        torsoLeanZ: 0.42,
+        torsoTwistY: -0.92,
+        rHipZ: 1.48,
         rKneeZ: -0.05,
-        lShoulderZ: -0.4,
-        rShoulderZ: -0.5
+        lHipZ: -0.88,
+        lKneeZ: -1.18,
+        lShoulderZ: -0.55,
+        rShoulderZ: -0.35
+      };
+    } else if (isLowKick) {
+      startupPose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.76,
+        torsoLeanZ: 0.12,
+        torsoTwistY: 0.28,
+        rHipZ: 0.52,
+        rKneeZ: -1.15
+      };
+      activePose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.74,
+        torsoLeanZ: 0.26,
+        torsoTwistY: -0.38,
+        rHipZ: 1.18,
+        rKneeZ: -0.08,
+        lHipZ: -0.22,
+        lKneeZ: -0.42,
+        lShoulderZ: 0.55,
+        rShoulderZ: -0.35
+      };
+    } else if (isHighKick) {
+      startupPose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.88,
+        torsoLeanZ: 0.18,
+        torsoTwistY: 0.58,
+        rHipZ: 0.98,
+        rKneeZ: -1.68,
+        lShoulderZ: 0.35,
+        rShoulderZ: 0.25
+      };
+      activePose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.92,
+        torsoLeanZ: 0.58,
+        torsoTwistY: -0.78,
+        headNodZ: -0.22,
+        rHipZ: 1.88,
+        rKneeZ: -0.04,
+        lHipZ: -0.18,
+        lKneeZ: -0.18,
+        lShoulderZ: -0.48,
+        rShoulderZ: -0.55
+      };
+    } else if (isProjectile) {
+      startupPose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.84,
+        torsoLeanZ: -0.24,
+        torsoTwistY: -0.68,
+        lShoulderZ: -0.38,
+        lElbowZ: 1.38,
+        rShoulderZ: -0.46,
+        rElbowZ: 1.42
+      };
+      activePose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.86,
+        torsoLeanZ: -0.38,
+        torsoTwistY: 0.32,
+        lShoulderZ: 1.58,
+        lElbowZ: 0.08,
+        rShoulderZ: 1.58,
+        rElbowZ: 0.08,
+        lHipZ: 0.42,
+        rHipZ: -0.42
       };
     } else if (isLauncher) {
       startupPose = {
         ...NEUTRAL_POSE,
-        pelvisY: 0.68,
-        torsoLeanZ: -0.42,
-        rShoulderZ: -0.65,
-        rElbowZ: 0.95
+        pelvisY: 0.66,
+        torsoLeanZ: -0.48,
+        torsoTwistY: -0.48,
+        rShoulderZ: -0.82,
+        rElbowZ: 1.15,
+        lHipZ: 0.68,
+        lKneeZ: -1.12,
+        rHipZ: -0.52,
+        rKneeZ: -0.82
       };
       activePose = {
         ...NEUTRAL_POSE,
-        pelvisY: isSuper || move.id === 'rising_dragon' ? 1.15 : 0.98,
+        pelvisY: id === 'rising_dragon' ? 1.14 : 0.99,
         torsoLeanZ: 0.28,
-        torsoTwistY: 0.4,
-        rShoulderZ: 2.35,
-        rElbowZ: 0.12
+        torsoTwistY: 0.56,
+        headNodZ: -0.2,
+        rShoulderZ: 2.42,
+        rElbowZ: 0.14,
+        lShoulderZ: 0.28,
+        lElbowZ: 1.45,
+        rHipZ: 0.42,
+        rKneeZ: -0.45
       };
     } else if (isThrow) {
       startupPose = {
         ...NEUTRAL_POSE,
-        lShoulderZ: 0.5,
-        rShoulderZ: 0.5,
-        lElbowZ: 0.3,
-        rElbowZ: 0.3
+        pelvisY: 0.86,
+        torsoLeanZ: -0.22,
+        lShoulderZ: 0.85,
+        rShoulderZ: 0.85,
+        lElbowZ: 0.45,
+        rElbowZ: 0.45
       };
       activePose = {
         ...NEUTRAL_POSE,
-        torsoLeanZ: -0.32,
-        lShoulderZ: 1.55,
-        rShoulderZ: 1.55,
-        lElbowZ: 0.15,
-        rElbowZ: 0.15
+        pelvisY: 0.84,
+        torsoLeanZ: -0.42,
+        lShoulderZ: 1.68,
+        rShoulderZ: 1.68,
+        lElbowZ: 0.12,
+        rElbowZ: 0.12,
+        lHipZ: 0.48,
+        rHipZ: -0.42
       };
-    } else if (move.id === 'jab') {
-      startupPose = { ...NEUTRAL_POSE, lShoulderZ: 0.45, lElbowZ: 1.45, torsoTwistY: -0.4 };
+    } else if (id === 'jab') {
+      startupPose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.90,
+        torsoTwistY: -0.36,
+        lShoulderZ: 0.48,
+        lElbowZ: 1.48,
+        rShoulderZ: 0.52,
+        rElbowZ: 1.55
+      };
       activePose = {
         ...NEUTRAL_POSE,
-        torsoLeanZ: -0.2,
-        torsoTwistY: -0.55,
-        lShoulderZ: 1.56,
-        lElbowZ: 0.08,
-        rShoulderZ: 0.45,
-        rElbowZ: 1.45
+        pelvisY: 0.90,
+        torsoLeanZ: -0.24,
+        torsoTwistY: -0.62,
+        lShoulderZ: 1.64,
+        lElbowZ: 0.05,
+        rShoulderZ: 0.58,
+        rElbowZ: 1.58,
+        lHipZ: 0.38,
+        rHipZ: -0.38
+      };
+    } else if (isHookOrElbow) {
+      startupPose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.84,
+        torsoLeanZ: 0.14,
+        torsoTwistY: -0.78,
+        rShoulderZ: 1.12,
+        rShoulderX: -0.58,
+        rElbowZ: 1.25
+      };
+      activePose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.86,
+        torsoLeanZ: -0.34,
+        torsoTwistY: 0.88,
+        rShoulderZ: 1.62,
+        rShoulderX: 0.32,
+        rElbowZ: 0.65,
+        lShoulderZ: 0.32,
+        lElbowZ: 1.52,
+        lHipZ: 0.42,
+        rHipZ: -0.36
       };
     } else {
-      const highBias = move.height === 'HIGH' ? 0.25 : 0;
+      // Crisp right cross / mid straight
+      const highBias = move.height === 'HIGH' ? 0.22 : 0;
       startupPose = {
         ...NEUTRAL_POSE,
         pelvisY: 0.86,
         torsoLeanZ: 0.16,
-        torsoTwistY: -0.55,
+        torsoTwistY: -0.66,
         rShoulderZ: -0.45,
-        rElbowZ: 1.15
+        rElbowZ: 1.22,
+        lShoulderZ: 0.62,
+        lElbowZ: 1.38
       };
       activePose = {
         ...NEUTRAL_POSE,
         pelvisY: 0.88,
-        torsoLeanZ: -0.32,
-        torsoTwistY: 0.68,
-        rShoulderZ: 1.55 + highBias,
-        rElbowZ: 0.08,
-        lShoulderZ: 0.35,
-        lElbowZ: 1.4
+        torsoLeanZ: -0.36,
+        torsoTwistY: 0.78,
+        rShoulderZ: 1.62 + highBias,
+        rElbowZ: 0.06,
+        lShoulderZ: 0.28,
+        lElbowZ: 1.52,
+        lHipZ: 0.42,
+        rHipZ: -0.42
       };
     }
 
@@ -642,7 +789,7 @@ export class FighterRig {
     return lerpPose(activePose, NEUTRAL_POSE, t);
   }
 
-  updateFromSnapshot(fighter: FighterSnapshot, clockSeconds: number): void {
+  updateFromSnapshot(fighter: FighterSnapshot, clockSeconds: number, dt = 1 / 60): void {
     this.setCharacter(fighter.characterId);
 
     this.root.position.set(fighter.x, fighter.y, fighter.z);
@@ -811,42 +958,52 @@ export class FighterRig {
         break;
     }
 
+    // Smooth fighting-game pose blending: razor-sharp snap on active hit frames, fluid flow on movement/recovery
+    const isSnapState =
+      fighter.state === 'ATTACK_ACTIVE' ||
+      fighter.state === 'HITSTUN' ||
+      fighter.state === 'WALL_SPLAT';
+    const blendSpeed = isSnapState ? 52 : fighter.state === 'ATTACK_STARTUP' ? 32 : 18;
+    const alpha = Math.min(1, 1 - Math.exp(-blendSpeed * Math.max(0.001, dt)));
+    this.currentPose = lerpPose(this.currentPose, pose, alpha);
+    const p = this.currentPose;
+
     // Apply pose angles to rigged humanoid skeleton using root-space retargeting
     const hipsBone = this.bones.hips;
-    const pelvisDeltaY = pose.pelvisY - NEUTRAL_POSE.pelvisY;
+    const pelvisDeltaY = p.pelvisY - NEUTRAL_POSE.pelvisY;
     if (hipsBone) {
       hipsBone.node.position.y = hipsBone.restPos.y + pelvisDeltaY;
     }
 
     const dHips = this.applyBone('hips', Quaternion.Identity(), Quaternion.Identity());
-    const dSpine = this.applyBone('spine', rotZYX(pose.torsoLeanZ * 0.45, pose.torsoTwistY * 0.45, 0), dHips);
-    const dChest = this.applyBone('chest', rotZYX(pose.torsoLeanZ, pose.torsoTwistY, 0), dSpine);
-    const dNeck = this.applyBone('neck', rotZYX(pose.headNodZ * 0.35, 0, 0), dChest);
-    const headLook = fighter.facing * 0.42;
-    this.applyBone('head', rotZYX(pose.headNodZ, headLook, 0), dNeck);
+    const dSpine = this.applyBone('spine', rotZYX(p.torsoLeanZ * 0.45, p.torsoTwistY * 0.45, 0), dHips);
+    const dChest = this.applyBone('chest', rotZYX(p.torsoLeanZ, p.torsoTwistY, 0), dSpine);
+    const dNeck = this.applyBone('neck', rotZYX(p.headNodZ * 0.35, -p.torsoTwistY * 0.25, 0), dChest);
+    // Counter-rotate head so eyes always stay locked on opponent regardless of P1/P2 side
+    this.applyBone('head', rotZYX(p.headNodZ, -p.torsoTwistY * 0.65, 0), dNeck);
 
     const drop = this.armDropAngle;
     const dShL = this.applyBone('shoulderL', dChest, dChest);
     const dArmL = this.applyBone(
       'upperArmL',
-      rotZYX(pose.lShoulderZ, pose.torsoTwistY * 0.5, pose.lShoulderX + drop),
+      rotZYX(p.lShoulderZ, p.torsoTwistY * 0.45, p.lShoulderX + drop),
       dShL
     );
-    this.applyBone('forearmL', dArmL.multiply(rotZYX(pose.lElbowZ, 0, 0)), dArmL);
+    this.applyBone('forearmL', dArmL.multiply(rotZYX(p.lElbowZ, 0, 0)), dArmL);
 
     const dShR = this.applyBone('shoulderR', dChest, dChest);
     const dArmR = this.applyBone(
       'upperArmR',
-      rotZYX(pose.rShoulderZ, pose.torsoTwistY * 0.5, -(pose.rShoulderX + drop)),
+      rotZYX(p.rShoulderZ, p.torsoTwistY * 0.45, p.rShoulderX - drop),
       dShR
     );
-    this.applyBone('forearmR', dArmR.multiply(rotZYX(pose.rElbowZ, 0, 0)), dArmR);
+    this.applyBone('forearmR', dArmR.multiply(rotZYX(p.rElbowZ, 0, 0)), dArmR);
 
-    const dThighL = this.applyBone('thighL', rotZYX(pose.lHipZ, 0, 0), dHips);
-    this.applyBone('shinL', dThighL.multiply(rotZYX(pose.lKneeZ, 0, 0)), dThighL);
+    const dThighL = this.applyBone('thighL', rotZYX(p.lHipZ, 0, 0), dHips);
+    this.applyBone('shinL', dThighL.multiply(rotZYX(p.lKneeZ, 0, 0)), dThighL);
 
-    const dThighR = this.applyBone('thighR', rotZYX(pose.rHipZ, 0, 0), dHips);
-    this.applyBone('shinR', dThighR.multiply(rotZYX(pose.rKneeZ, 0, 0)), dThighR);
+    const dThighR = this.applyBone('thighR', rotZYX(p.rHipZ, 0, 0), dHips);
+    this.applyBone('shinR', dThighR.multiply(rotZYX(p.rKneeZ, 0, 0)), dThighR);
 
     // Active attack smear arc visibility
     const showSmear = fighter.state === 'ATTACK_ACTIVE' && move !== null && !move.isProjectile;
