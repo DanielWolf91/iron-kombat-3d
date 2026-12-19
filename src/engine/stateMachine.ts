@@ -84,10 +84,12 @@ export function canCancelCurrentMove(fighter: FighterInternal, charDef: Characte
   if (fighter.state !== 'ATTACK_ACTIVE' && fighter.state !== 'ATTACK_RECOVERY') return false;
   if (nextMove.id === current.id) return false;
   const [start, end] = current.cancelWindow;
+  if (fighter.moveFrame < start || fighter.moveFrame > end) return false;
+  if (current.cancelInto?.includes(nextMove.id)) return true;
   return (
-    fighter.moveFrame >= start &&
-    fighter.moveFrame <= end &&
-    (nextMove.category === 'SPECIAL' || nextMove.category === 'EX' || nextMove.category === 'SUPER')
+    nextMove.category === 'SPECIAL' ||
+    nextMove.category === 'EX' ||
+    nextMove.category === 'SUPER'
   );
 }
 
@@ -238,6 +240,14 @@ export function stepFighterState(
       fighter.vx = fighter.facing * 0.095;
     } else if (move.id === 'ex_demon_fist' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 4) {
       fighter.vx = fighter.facing * 0.11;
+    } else if (move.id === 'combo_axe_d4' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 6) {
+      fighter.vx = fighter.facing * 0.07;
+    } else if (move.id === 'combo_kick_b4' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 5) {
+      fighter.vx = fighter.facing * 0.075;
+    } else if (move.id === 'finisher_brutality' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 4) {
+      fighter.vx = fighter.facing * 0.11;
+    } else if (move.id === 'finisher_overdrive' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 5) {
+      fighter.vx = fighter.facing * 0.085;
     } else if (move.id === 'iron_sweep' && fighter.state === 'ATTACK_STARTUP' && fighter.moveFrame >= 6) {
       fighter.vx = fighter.facing * 0.075;
     } else if (move.id === 'phantom_teleport' && move.isTeleport && fighter.moveFrame === move.teleportFrame) {

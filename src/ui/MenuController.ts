@@ -377,11 +377,35 @@ export class MenuController {
     const charDef = getCharacterDef(activeCharId);
     const vols = this.audio.getVolumes();
 
+    const routes = charDef.comboRoutes ?? [];
+    const routesHtml =
+      routes.length > 0
+        ? `
+      <div class="panel-mini-title" style="margin:6px 0 8px;">COMBO ROUTES (${charDef.name})</div>
+      <div class="combo-routes-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin-bottom:14px;">
+        ${routes
+          .map(
+            (r) => `
+          <div style="background:rgba(39,50,82,0.55);border:1px solid rgba(47,179,247,0.35);border-radius:8px;padding:8px 10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+              <strong style="font-size:12px;">${r.name}</strong>
+              <span class="height-badge ${r.difficulty === 'EASY' ? 'LOW' : r.difficulty === 'MID' ? 'MID' : 'UNBLOCKABLE'}" style="font-size:10px;">${r.difficulty} · ${r.hits}</span>
+            </div>
+            <div style="margin:4px 0;"><code style="color:#eca114;font-weight:700;">${r.input}</code></div>
+            <div style="font-size:11px;opacity:0.85;">${r.note}</div>
+          </div>`
+          )
+          .join('')}
+      </div>`
+        : '';
+
     const movelistHtml = `
       <div class="modal-tabs" style="margin-bottom:10px;">
         <button type="button" class="tab-btn ${this.movelistPlayer === 1 ? 'active' : ''}" id="btn-movelist-p1">P1: ${getCharacterDef(this.selectedP1).name}</button>
         <button type="button" class="tab-btn ${this.movelistPlayer === 2 ? 'active' : ''}" id="btn-movelist-p2">P2: ${getCharacterDef(this.selectedP2).name}</button>
       </div>
+      ${routesHtml}
+      <div class="panel-mini-title" style="margin:4px 0 6px;">WSZYSTKIE CIOSY & FINISZERY</div>
       <table class="movelist-table">
         <thead>
           <tr>
@@ -398,7 +422,7 @@ export class MenuController {
           ${Object.values(charDef.moves)
             .map(
               (m) => `
-            <tr>
+            <tr${m.isFinisher ? ' style="background:rgba(236,161,20,0.12);"' : ''}>
               <td><strong>${m.name}</strong></td>
               <td><code>${m.input}</code></td>
               <td><span class="height-badge ${m.height}">${m.height}</span></td>

@@ -523,18 +523,142 @@ export class FighterRig {
     const id = move.id;
     const isLow = move.height === 'LOW';
     const isSweep = id === 'iron_sweep' || id === 'hellslide_sweep' || id === 'chair_sweep';
-    const isLowKick = isLow && !isSweep;
-    const isHighKick = id === 'spinning_high' || id === 'high_kick' || id === 'coffee_backfist';
+    const isDownPoke = id === 'down_poke';
+    const isAxeKick = id === 'combo_axe_d4';
+    const isBackKick = id === 'combo_kick_b4';
+    const isLowKick = isLow && !isSweep && !isDownPoke;
+    const isHighKick = id === 'spinning_high' || id === 'high_kick' || id === 'coffee_backfist' || isBackKick;
     const isLauncher = id === 'df2_launcher' || id === 'rising_dragon' || id === 'corporate_slam' || move.launches;
-    const isHookOrElbow = id === 'shattering_elbow' || id === 'reaper_overhead' || id === 'overtime_lariat' || id === 'deadline_hook';
+    const isHookOrElbow =
+      id === 'shattering_elbow' ||
+      id === 'reaper_overhead' ||
+      id === 'overtime_lariat' ||
+      id === 'deadline_hook' ||
+      id === 'combo_mid_b2';
     const isThrow = move.category === 'THROW';
     const isProjectile = !!move.isProjectile;
     const isSuper = move.category === 'SUPER' || move.category === 'FINISHER';
+    const isBrutality = move.finisherType === 'BRUTALITY';
+    const isOverdrive = move.finisherType === 'OVERDRIVE';
 
     let startupPose: PoseAngles;
     let activePose: PoseAngles;
 
-    if (isSuper) {
+    if (isBrutality) {
+      const flurry = Math.sin(fighter.moveFrame * 1.45);
+      startupPose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.78,
+        torsoLeanZ: 0.22,
+        torsoTwistY: -0.55,
+        lShoulderZ: 0.85,
+        lElbowZ: 0.95,
+        rShoulderZ: -0.45,
+        rElbowZ: 1.15,
+        lHipZ: 0.52,
+        lKneeZ: -0.68,
+        rHipZ: -0.42,
+        rKneeZ: -0.32
+      };
+      activePose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.86,
+        torsoLeanZ: 0.32,
+        torsoTwistY: 0.65 * flurry,
+        headNodZ: -0.14,
+        lShoulderZ: flurry > 0 ? 1.92 : 0.65,
+        lElbowZ: flurry > 0 ? 0.08 : 1.05,
+        rShoulderZ: flurry > 0 ? 0.55 : 1.98,
+        rElbowZ: flurry > 0 ? 1.05 : 0.08,
+        lHipZ: 0.45,
+        lKneeZ: -0.38,
+        rHipZ: -0.45,
+        rKneeZ: -0.22
+      };
+    } else if (isOverdrive) {
+      startupPose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.62,
+        torsoLeanZ: -0.28,
+        torsoTwistY: -0.52,
+        headNodZ: 0.25,
+        lShoulderZ: -0.75,
+        lElbowZ: 1.15,
+        rShoulderZ: -0.75,
+        rElbowZ: 1.15,
+        lHipZ: 0.78,
+        lKneeZ: -1.18,
+        rHipZ: -0.55,
+        rKneeZ: -0.95
+      };
+      activePose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 1.24,
+        torsoLeanZ: -0.18,
+        torsoTwistY: 0.48,
+        headNodZ: -0.28,
+        lShoulderZ: 2.35,
+        lElbowZ: 0.12,
+        rShoulderZ: 2.45,
+        rElbowZ: 0.08,
+        lHipZ: 0.68,
+        lKneeZ: -0.82,
+        rHipZ: -0.28,
+        rKneeZ: -0.22
+      };
+    } else if (isDownPoke) {
+      startupPose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.64,
+        torsoLeanZ: 0.22,
+        torsoTwistY: -0.35,
+        lShoulderZ: 0.35,
+        lElbowZ: 1.15,
+        lHipZ: 0.72,
+        lKneeZ: -1.18,
+        rHipZ: -0.35,
+        rKneeZ: -0.88
+      };
+      activePose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.62,
+        torsoLeanZ: 0.34,
+        torsoTwistY: 0.42,
+        lShoulderZ: 1.65,
+        lElbowZ: 0.06,
+        rShoulderZ: -0.25,
+        rElbowZ: 1.05,
+        lHipZ: 0.72,
+        lKneeZ: -1.18,
+        rHipZ: -0.42,
+        rKneeZ: -0.82
+      };
+    } else if (isAxeKick) {
+      startupPose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.96,
+        torsoLeanZ: -0.28,
+        torsoTwistY: 0.38,
+        rHipZ: 1.85,
+        rKneeZ: -0.32,
+        lHipZ: -0.12,
+        lKneeZ: -0.25,
+        lShoulderZ: 0.65,
+        rShoulderZ: -0.45
+      };
+      activePose = {
+        ...NEUTRAL_POSE,
+        pelvisY: 0.78,
+        torsoLeanZ: 0.46,
+        torsoTwistY: -0.32,
+        rHipZ: 1.08,
+        rKneeZ: -0.05,
+        lHipZ: -0.45,
+        lKneeZ: -0.32,
+        lShoulderZ: -0.55,
+        rShoulderZ: 0.95
+      };
+    } else if (isSuper) {
       startupPose = {
         ...NEUTRAL_POSE,
         pelvisY: 0.72,

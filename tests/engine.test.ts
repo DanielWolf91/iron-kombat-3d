@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { CHARACTER_LIST } from '../src/data/characters/index.ts';
 import { MARCUS } from '../src/data/characters/marcus.ts';
 import { FightingAI, getReactionDelayFrames } from '../src/engine/ai.ts';
 import { MatchEngine } from '../src/engine/combat.ts';
 import { ARENA_HALF_WIDTH, MAX_HP, MAX_JUGGLE_HITS } from '../src/engine/constants.ts';
-import { createEmptyInput } from '../src/engine/input.ts';
+import { InputTracker, createEmptyInput } from '../src/engine/input.ts';
 import type { CombatEvent, InputState } from '../src/engine/types.ts';
 
 function stepN(
@@ -302,5 +303,47 @@ describe('IRON KOMBAT 3D — Deterministic 60 FPS Combat Engine', () => {
     );
     expect(throwEvents.some((e) => e.type === 'HIT' && e.moveId === 'shoulder_throw')).toBe(true);
     expect(eng.getSnapshot().p2.hp).toBe(MAX_HP - 19);
+  });
+
+  it('supports target-combo cancelInto chains (NORMAL -> NORMAL) inside cancelWindow', () => {
+    const eng = new MatchEngine({
+      mode: 'TRAINING',
+      p1Character: 'kaze',
+      training: { autoHeal: false }
+    });
+    walkClose(eng, 1.08);
+
+    // Trigger jab (1) at frame 0, then cancel into mid_straight (2) on hit around frame 11
+    const events = stepN(
+      eng,
+      40,
+      (f) => ({ ...createEmptyInput(), p1: f === 0, p2: f === 12 }),
+      createEmptyInput()
+    );
+    expect(events.some((e) => e.type === 'HIT' && e.moveId === 'jab')).toBe(true);
+    expect(events.some((e) => e.type === 'HIT' && e.moveId === 'mid_straight')).toBe(true);
+    expect(eng.getSnapshot().p2.comboCount).toBeGreaterThanOrEqual(2);
+  });
+
+  it('selects all 3 unique finishers per character (O, F+O, D+O) and populates comboRoutes', () => {
+    for (const def of CHARACTER_LIST) {
+      const finishers = Object.values(def.moves).filter((m) => m.isFinisher);
+      expect(finishers.length).toBe(3);
+      expect(def.comboRoutes?.length ?? 0).toBeGreaterThanOrEqual(4);
+
+      const opts = { exMeter: 0, rageActive: false, rageUsed: false, canFinisher: true };
+
+      const neutral = new InputTracker();
+      neutral.pushFrame({ ...createEmptyInput(), exBtn: true }, 1);
+      expect(neutral.consumeBufferedMove(def, opts)).toBe('finisher');
+
+      const forward = new InputTracker();
+      forward.pushFrame({ ...createEmptyInput(), right: true, exBtn: true }, 1);
+      expect(forward.consumeBufferedMove(def, opts)).toBe('finisher_brutality');
+
+      const down = new InputTracker();
+      down.pushFrame({ ...createEmptyInput(), down: true, exBtn: true }, 1);
+      expect(down.consumeBufferedMove(def, opts)).toBe('finisher_overdrive');
+    }
   });
 });

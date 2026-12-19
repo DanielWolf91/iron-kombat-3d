@@ -255,9 +255,19 @@ export class InputTracker {
       const frame = this.buffer[i];
 
       if (frame.pressed.exBtn && !frame.consumed.exBtn) {
-        if (opts.canFinisher && charDef.moves.finisher) {
-          frame.consumed.exBtn = true;
-          return 'finisher';
+        if (opts.canFinisher) {
+          if (frame.downHeld && charDef.moves.finisher_overdrive) {
+            frame.consumed.exBtn = true;
+            return 'finisher_overdrive';
+          }
+          if ((frame.relDir === 'F' || frame.relDir === 'UF') && charDef.moves.finisher_brutality) {
+            frame.consumed.exBtn = true;
+            return 'finisher_brutality';
+          }
+          if (charDef.moves.finisher) {
+            frame.consumed.exBtn = true;
+            return 'finisher';
+          }
         }
         if (opts.rageActive && !opts.rageUsed && charDef.moves.rage_art) {
           frame.consumed.exBtn = true;
@@ -287,6 +297,9 @@ export class InputTracker {
           if (charDef.moves.lunging_elbow) return 'lunging_elbow';
           if (charDef.moves.reaper_overhead) return 'reaper_overhead';
         }
+        if ((frame.relDir === 'B' || frame.relDir === 'UB') && charDef.moves.combo_mid_b2) {
+          return 'combo_mid_b2';
+        }
         return 'mid_straight';
       }
 
@@ -298,10 +311,16 @@ export class InputTracker {
 
       if (frame.pressed.k2 && !frame.consumed.k2) {
         frame.consumed.k2 = true;
+        if (frame.downHeld && charDef.moves.combo_axe_d4) {
+          return 'combo_axe_d4';
+        }
         if (frame.relDir === 'F' || frame.relDir === 'UF') {
           if (charDef.moves.corporate_slam) return 'corporate_slam';
           if (charDef.moves.rising_dragon) return 'rising_dragon';
           if (charDef.moves.phantom_teleport) return 'phantom_teleport';
+        }
+        if ((frame.relDir === 'B' || frame.relDir === 'UB') && charDef.moves.combo_kick_b4) {
+          return 'combo_kick_b4';
         }
         if (charDef.moves.spinning_high) return 'spinning_high';
         if (charDef.moves.hellfire_kunai) return 'hellfire_kunai';
@@ -309,6 +328,7 @@ export class InputTracker {
 
       if (frame.pressed.p1 && !frame.consumed.p1) {
         frame.consumed.p1 = true;
+        if (frame.downHeld && charDef.moves.down_poke) return 'down_poke';
         return 'jab';
       }
     }

@@ -238,7 +238,7 @@ export class HudView {
           this.showBanner(ev.moveName, false, 900);
           break;
         case 'FINISHER_PROMPT':
-          this.showBanner('FINISH HIM! [O]', true, 4000);
+          this.showBanner('FINISH HIM! [O / F+O / D+O]', true, 4000);
           break;
         case 'KO':
           if (ev.doubleKo) this.showBanner('DOUBLE K.O.!', false, 1900);

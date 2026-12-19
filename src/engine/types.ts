@@ -69,6 +69,16 @@ export interface HitboxSpec {
   depth: number;
 }
 
+export type FinisherType = 'FATALITY' | 'BRUTALITY' | 'OVERDRIVE';
+
+export interface ComboRouteDef {
+  name: string;
+  input: string;
+  hits: string;
+  note: string;
+  difficulty: 'EASY' | 'MID' | 'PRO';
+}
+
 export interface MoveData {
   id: string;
   name: string;
@@ -96,9 +106,11 @@ export interface MoveData {
   armorFrames?: [number, number];
   invincibleFrames?: [number, number];
   cancelWindow?: [number, number];
+  cancelInto?: string[];
   superFreezeFrames?: number;
   isRageArt?: boolean;
   isFinisher?: boolean;
+  finisherType?: FinisherType;
   crouchProfile?: boolean;
   hitbox: HitboxSpec;
 }
@@ -129,6 +141,7 @@ export interface CharacterDef {
   jumpVelocity: number;
   sidestepSpeed: number;
   moves: Record<string, MoveData>;
+  comboRoutes?: ComboRouteDef[];
 }
 
 export interface ArenaDef {
